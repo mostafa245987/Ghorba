@@ -1,3 +1,6 @@
+import 'package:ghorb/src/app/otp_verification_screen.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,17 +13,55 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  testWidgets('compact live signup and OTP respect RTL text scaling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    FlutterSecureStorage.setMockInitialValues({});
+    app.main();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            OtpVerificationScreen(auth: AuthApi('01000000001', '', '')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !AuthApi.enabled);
   for (final register in [true, false]) {
     testWidgets(
       'register=$register entry point requires verified OTP before opening tabs',
       (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
         final original = AuthApi.client;
         addTearDown(() {
           AuthApi.client = original;
-          AuthApi.session = null;
         });
         final paths = <String>[];
         AuthApi.client = MockClient((request) async {
+          if (request.method == 'GET') {
+            if (request.url.path.endsWith('governorates')) {
+              return http.Response.bytes(
+                utf8.encode('{"items":[{"id":"1","name":"القاهرة"}]}'),
+                200,
+              );
+            }
+            if (request.url.path.endsWith('addresses')) {
+              return http.Response('{"items":[]}', 200);
+            }
+            return http.Response(
+              '{"id":"1","fullName":"Test","phone":"test","governorate":"Test","governorateId":"1"}',
+              200,
+            );
+          }
           paths.add(request.url.path);
           final body = jsonDecode(request.body);
           if (request.url.path == '/auth/request') {
@@ -34,10 +75,11 @@ void main() {
             return http.Response('{"error":{"code":"invalid_code"}}', 401);
           }
           return http.Response(
-            '{"user":{"full_name":"Test","phone_number":"+201000000001","governorate":"Test"}}',
+            '{"accessToken":"test-access","refreshToken":"test-refresh","user":{"full_name":"Test","phone_number":"+201000000001","governorate":"Test"}}',
             200,
           );
         });
+        await tester.pump();
         app.main();
         await tester.pumpAndSettle();
         Future<void> tap(Finder finder) async {
@@ -69,6 +111,8 @@ void main() {
           if (digits == '000000') expect(find.byType(TabsLayout), findsNothing);
         }
         expect(find.byType(TabsLayout), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
         expect(paths, ['/auth/request', '/auth/verify', '/auth/verify']);
       },
       skip: !AuthApi.enabled,

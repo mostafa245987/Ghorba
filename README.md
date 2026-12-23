@@ -2,7 +2,7 @@
 
 Ghorba is an Arabic, right-to-left Flutter prototype for newcomers exploring local services. It includes registration and phone verification, home, governorate and service details, explore, community, map, booking, tracking, invoice and rating, and account screens.
 
-**The app starts in mock mode.** The optional Express and MySQL integration covers registration, login and session management. Other screens use local fixtures. Development OTPs appear only in the server terminal. No SMS is sent.
+**The app starts in mock mode.** The optional Express and MySQL integration covers registration, login, session management, profile editing, active locations and saved addresses. The other tabs remain available as local fixtures in mock mode. Live mode opens Account and labels unconnected tabs explicitly. See the [isolated Slice 1 walkthrough](backend/README.md#slice-1-development-walkthrough). Development OTPs appear only in the server terminal. No SMS is sent.
 
 ## Start the prototype
 
@@ -26,6 +26,8 @@ The entry point is [mobile/lib/main.dart](mobile/lib/main.dart). The default wor
 | [database](database/README.md) | 17 ordered migrations, SQL checks, evidence and the [editable ERD](database/Ghorba.drawio) |
 | [docs](docs/architecture.md) | Architecture, [setup](docs/setup.md) and [contribution guide](docs/contributing.md) |
 
+On Windows without developer-mode symlinks, use `./tool/prepare-android.ps1` from mobile instead of the first `flutter pub get` for Android. It retries the desktop link error and checks secure-storage registration. For web-only setup use `dart pub get` then `flutter run --no-pub -d chrome`. Do not use --no-pub to bypass an Android setup error.
+
 ## Verify changes
 
 From the repository root, use the following commands. The final two require Node, npm and the local MySQL binaries described in the [backend guide](backend/README.md).
@@ -42,7 +44,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The default test run skips the two API-mode cases. The second Flutter test command runs those cases using a simulated HTTP client. The Node suite runs real HTTP requests against a disposable MySQL instance.
+The default test run skips the three API-mode cases. The second Flutter test command runs those cases using a simulated HTTP client. The Node suite runs real HTTP requests against a disposable MySQL instance.
 
 ## Team workflow
 

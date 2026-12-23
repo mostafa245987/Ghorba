@@ -1,3 +1,5 @@
+import '../core/session.dart';
+import 'app_layout.dart';
 import 'auth_api.dart';
 
 import 'dart:async';
@@ -90,7 +92,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       _startTimer();
     } catch (error) {
       if (mounted) {
-        AppNotifications.showToast(context, AuthError.message(error));
+        AppNotifications.showToast(
+          context,
+          error is ApiFailure
+              ? ApiFailure.message(error)
+              : AuthError.message(error),
+        );
       }
     } finally {
       _busy = false;
@@ -102,24 +109,22 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (AuthApi.enabled) {
       _busy = true;
       try {
+        final session = SessionScope.of(context);
+        final generation = session.generation;
         final result = await widget.auth!.verify(
           _controllers.map((c) => c.text).join(),
         );
         if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-        final user = result['user'];
-        final storage = AppStorageScope.of(context);
-        final gov = user['governorate'] as String;
-        storage.updateUserInfo(
-          name: user['full_name'],
-          phone: user['phone_number'],
-          governorate: storage.selectedGovernorate.startsWith(gov)
-              ? storage.selectedGovernorate
-              : gov,
-        );
-        AuthApi.session = result;
+        await session.login(result, generation);
+        return;
       } catch (error) {
         if (mounted) {
-          AppNotifications.showToast(context, AuthError.message(error));
+          AppNotifications.showToast(
+            context,
+            error is ApiFailure
+                ? ApiFailure.message(error)
+                : AuthError.message(error),
+          );
         }
         return;
       } finally {
@@ -142,7 +147,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const AppTopBar(
-        title: 'Governorate Detail',
+        title: 'تأكيد رقم الهاتف',
         shareLabel: 'تأكيد رقم الهاتف في مغترب',
       ),
       body: SingleChildScrollView(
@@ -150,7 +155,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         child: Column(
           children: [
             // Step Progress + Encrypted Lock Row
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -161,8 +168,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+
                     children: [
                       Container(
                         width: 7,
@@ -184,7 +193,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ],
                   ),
                 ),
-                const Spacer(),
+
                 const Icon(
                   Icons.lock_outline_rounded,
                   size: 15,
@@ -192,7 +201,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
                 const SizedBox(width: 4),
                 const Text(
-                  'مشفر وآمن',
+                  AuthApi.enabled ? 'تجريبي' : 'مشفر وآمن',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -245,7 +254,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             const Text('أكّد رقمك', style: AppTextStyles.h1),
             const SizedBox(height: 8),
             const Text(
-              'بعتنا كود تحقق من ٤ أرقام على هاتفك المحمول',
+              AuthApi.enabled
+                  ? 'أدخل الرمز التجريبي المكوّن من ٦ أرقام من نافذة الخادم'
+                  : 'بعتنا كود تحقق من ٤ أرقام على هاتفك المحمول',
               style: AppTextStyles.bodySecondary,
               textAlign: TextAlign.center,
             ),
@@ -264,8 +275,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   color: AppColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+
                   children: [
                     Text(
                       formattedPhone,
@@ -346,8 +359,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             const SizedBox(height: 20),
 
             // Countdown Timer
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+
               children: [
                 const Icon(
                   Icons.access_time_rounded,
@@ -416,9 +431,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             // Change Phone Number
             InkWell(
               onTap: () => Navigator.pop(context),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
+              child: const Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+
                 children: [
                   Icon(
                     Icons.phonelink_erase_outlined,

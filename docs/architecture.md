@@ -2,7 +2,9 @@
 
 [main.dart](../mobile/lib/main.dart) starts AppLayout. The Flutter code lives in mobile/lib/src. The app directory contains the screens and tab navigation, components contains shared widgets, and storage contains AppStorage and MockData. Styles and formatting live in styles and utils.
 
-Onboarding and OTP verification select the API flow when GHORBA_API is set. [AuthApi](../mobile/lib/src/app/auth_api.dart) sends HTTP requests and holds the verified session in memory. Other screens keep their existing mock interactions. The Flutter client does not persist sessions or refresh them automatically.
+When GHORBA_API is set, onboarding loads active governorates and uses the existing OTP contract. SessionController restores and rotates credentials. SessionScope and a keyed Navigator discard the previous account's state. AccountPage uses AccountController, AccountRepository and the shared HTTP client. Only Android persists the refresh token in OS-backed secure storage. Web and other platforms require sign-in on restart. Unconnected tabs show a message in API mode. Omit the define for the separate mock prototype.
+
+See the [account API and verification notes](account-api.md). The additional root src prototype and standalone booking/community route drafts are not mounted by the canonical server.
 
 The [Express server](../backend/server.js) binds to loopback. [Authentication middleware](../backend/auth.js) uses a shared MySQL pool and database-backed sessions. Register protected routes through the documented [route callback](../backend/README.md#reuse). Apply ownership checks within each feature.
 

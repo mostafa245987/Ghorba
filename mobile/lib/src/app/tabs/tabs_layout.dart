@@ -1,4 +1,7 @@
+import '../auth_api.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../styles/global.dart';
 import 'account_screen.dart';
 import 'community_screen.dart';
@@ -40,22 +43,30 @@ class _TabsLayoutState extends State<TabsLayout> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(
-        onSwitchTab: _switchTab,
-        onOpenExploreCategory: _openExploreWithCategory,
-      ),
-      ExploreScreen(initialCategoryId: _exploreCategory),
-      const MapScreen(),
-      CommunityScreen(onProfileTap: () => _switchTab(4)),
-      const AccountScreen(),
-    ];
+    final pages = AuthApi.enabled
+        ? [
+            for (var i = 0; i < 4; i++)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('هذا القسم غير متصل بالخادم بعد'),
+                ),
+              ),
+            const AccountScreen(),
+          ]
+        : [
+            HomeScreen(
+              onSwitchTab: _switchTab,
+              onOpenExploreCategory: _openExploreWithCategory,
+            ),
+            ExploreScreen(initialCategoryId: _exploreCategory),
+            const MapScreen(),
+            CommunityScreen(onProfileTap: () => _switchTab(4)),
+            const AccountScreen(),
+          ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
+      body: IndexedStack(index: _currentIndex, children: pages),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: AppColors.surface,
@@ -70,7 +81,9 @@ class _TabsLayoutState extends State<TabsLayout> {
               return TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? AppColors.terracotta : AppColors.textSecondary,
+                color: selected
+                    ? AppColors.terracotta
+                    : AppColors.textSecondary,
               );
             }),
           ),
@@ -81,35 +94,51 @@ class _TabsLayoutState extends State<TabsLayout> {
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.home_outlined, color: AppColors.textSecondary),
-                selectedIcon:
-                    Icon(Icons.home_rounded, color: AppColors.terracotta),
+                selectedIcon: Icon(
+                  Icons.home_rounded,
+                  color: AppColors.terracotta,
+                ),
                 label: 'الرئيسية',
               ),
               NavigationDestination(
-                icon: Icon(Icons.explore_outlined,
-                    color: AppColors.textSecondary),
-                selectedIcon:
-                    Icon(Icons.explore_rounded, color: AppColors.terracotta),
+                icon: Icon(
+                  Icons.explore_outlined,
+                  color: AppColors.textSecondary,
+                ),
+                selectedIcon: Icon(
+                  Icons.explore_rounded,
+                  color: AppColors.terracotta,
+                ),
                 label: 'استكشف',
               ),
               NavigationDestination(
                 icon: Icon(Icons.map_outlined, color: AppColors.textSecondary),
-                selectedIcon:
-                    Icon(Icons.map_rounded, color: AppColors.terracotta),
+                selectedIcon: Icon(
+                  Icons.map_rounded,
+                  color: AppColors.terracotta,
+                ),
                 label: 'الخريطة',
               ),
               NavigationDestination(
-                icon: Icon(Icons.groups_outlined,
-                    color: AppColors.textSecondary),
-                selectedIcon:
-                    Icon(Icons.groups_rounded, color: AppColors.terracotta),
+                icon: Icon(
+                  Icons.groups_outlined,
+                  color: AppColors.textSecondary,
+                ),
+                selectedIcon: Icon(
+                  Icons.groups_rounded,
+                  color: AppColors.terracotta,
+                ),
                 label: 'المجتمع',
               ),
               NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded,
-                    color: AppColors.textSecondary),
-                selectedIcon:
-                    Icon(Icons.person_rounded, color: AppColors.terracotta),
+                icon: Icon(
+                  Icons.person_outline_rounded,
+                  color: AppColors.textSecondary,
+                ),
+                selectedIcon: Icon(
+                  Icons.person_rounded,
+                  color: AppColors.terracotta,
+                ),
                 label: 'حسابي',
               ),
             ],

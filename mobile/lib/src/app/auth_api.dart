@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 class AuthApi {
   static const base = String.fromEnvironment('GHORBA_API');
   static const enabled = base != '';
-  static Map<String, dynamic>? session;
+
   static http.Client client = http.Client();
 
   final String phone;

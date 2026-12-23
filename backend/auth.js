@@ -9,20 +9,22 @@ export function createPool(env) {
   return mysql.createPool({
     host: '127.0.0.1', port: Number(env.DB_PORT || 3306),
     database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD,
-    serverPublicKey: env.DB_PUBLIC_KEY ? readFileSync(env.DB_PUBLIC_KEY) : undefined, supportBigNumbers: true, bigNumberStrings: true, connectionLimit: 8, queueLimit: 64
+    serverPublicKey: env.DB_PUBLIC_KEY ? readFileSync(env.DB_PUBLIC_KEY) : undefined,
+    timezone: 'Z', decimalNumbers: false, supportBigNumbers: true, bigNumberStrings: true,
+    connectionLimit: 8, queueLimit: 64
   })
 }
 
 const token = () => randomBytes(32).toString('hex')
 const digest = value => createHash('sha256').update(value).digest()
-function check(ok, status = 400, code = 'invalid_input') {
+export function check(ok, status = 400, code = 'invalid_input') {
   if (!ok) throw Object.assign(Error(code), { status, publicCode: code })
 }
 function credential(value) {
   check(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value), 401, 'invalid_session')
   return digest(value)
 }
-async function transaction(pool, fn) {
+export async function transaction(pool, fn) {
   const db = await pool.getConnection()
   try {
     await db.query("SET time_zone='+00:00'")
@@ -37,7 +39,7 @@ async function transaction(pool, fn) {
     db.release()
   }
 }
-async function one(db, sql, args) {
+export async function one(db, sql, args) {
   return (await db.execute(sql, args))[0][0]
 }
 const profile = 'u.user_id,u.full_name,u.phone_number,u.role,g.name_ar AS governorate'
@@ -46,12 +48,16 @@ const active = "u.status='active' AND u.is_phone_verified=1"
 export function authenticate(pool) {
   return async (req, res, next) => {
     const hash = credential(/^Bearer ([a-f0-9]{64})$/.exec(req.get('authorization'))?.[1])
-    const row = await one(pool, `SELECT s.session_id,${profile} FROM auth_sessions s
+    const row = await one(pool, `SELECT s.session_id,access_expires_at<=UTC_TIMESTAMP(6) AS expired,${profile} FROM auth_sessions s
       JOIN users u USING(user_id) JOIN governorates g USING(governorate_id)
-      WHERE access_token_hash=? AND revoked_at IS NULL AND access_expires_at>UTC_TIMESTAMP(6)
+      WHERE access_token_hash=? AND revoked_at IS NULL
       AND s.expires_at>UTC_TIMESTAMP(6) AND ${active}`, [hash])
     check(row, 401, 'invalid_session')
-    const { session_id, ...user } = row
+    const { session_id, expired, ...user } = row
+    if (Number(expired)) {
+      res.set('X-Session-Expired','1')
+      check(false,401,'invalid_session')
+    }
     req.user = user
     req.sessionId = session_id
     next()
@@ -92,8 +98,8 @@ export function createApp(pool, key, deliver, origin, registerRoutes) {
     res.set('Cache-Control', 'no-store')
     if (req.get('Origin')) {
       check(origin && origin === req.get('Origin'), 403, 'origin_denied')
-      res.set({'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers':'Content-Type, Authorization',
-        'Access-Control-Allow-Methods':'GET, POST, OPTIONS'})
+      res.set({'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers':'Content-Type, Authorization, Idempotency-Key', 'Access-Control-Expose-Headers':'X-Session-Expired',
+        'Access-Control-Allow-Methods':'GET, POST, PATCH, PUT, DELETE, OPTIONS'})
       if (req.method === 'OPTIONS') return res.sendStatus(204)
     }
     next()

@@ -4,6 +4,14 @@
 
 Use synthetic data and a disposable local MySQL database. The server binds to loopback and prints each short-lived test code to its private terminal. Never forward that terminal or retain its output. This adapter rejects non-development mode.
 
+## Slice 1 development walkthrough
+
+Use the [account API reference](../docs/account-api.md) and [OpenAPI definition](../docs/account.openapi.json). The canonical server is backend/server.js. The alternative root src server and the unmounted booking/community routes are not part of this flow.
+
+From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V017, adds a synthetic Cairo and Maadi fixture, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
+
+From mobile on Windows run `./tool/prepare-android.ps1` to resolve dependencies and check native plugin registration, then `flutter run -d <emulator-id> -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985`. Chrome can use `http://127.0.0.1:31985` with localhost port 7357. Android debug uses a separate .dev app ID and a local-only cleartext allowlist. Release disables cleartext. No production delivery or real SMS is configured.
+
 ## Verify a fresh branch
 
 Use Windows with Node 24+ (tested on 26), npm, Flutter with Dart 3.13.5 or later in the 3.x line, and MySQL Server 8.0 including mysql.exe and mysqld.exe. From the Git root in PowerShell run
@@ -38,7 +46,7 @@ VALUES ('القاهرة',ST_GeomFromText('POINT(0 0)',4326));
 
 Select Cairo in the app for this fixture. Other choices require matching active Arabic names. Mansoura maps to Dakahlia. Only governorate is persisted.
 
-Copy backend/.env.example to backend/.env. Use a unique local account with SELECT on governorates, SELECT and INSERT on users, and SELECT, INSERT and UPDATE on otp_verifications, auth_sessions and session_refresh_tokens. Set DB_NAME, DB_USER, DB_PASSWORD and DB_PORT. Set DB_PUBLIC_KEY to the trusted absolute path of this local MySQL instance's public_key.pem using forward slashes. Keep the private key on the database server. Generate OTP_KEY locally with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and keep it private. Changing it invalidates pending codes. Run `npm.cmd start` inside backend. The first output line is the port.
+Copy backend/.env.example to backend/.env. Use a unique local account with SELECT on governorates and neighborhoods, SELECT, INSERT and UPDATE on users and the three auth tables, SELECT and INSERT on idempotency_requests, and SELECT, INSERT, UPDATE and DELETE on user_addresses. Set DB_NAME, DB_USER, DB_PASSWORD and DB_PORT. Set DB_PUBLIC_KEY to the trusted absolute path of this local MySQL instance's public_key.pem using forward slashes. Keep the private key on the database server. Generate OTP_KEY locally with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and keep it private. Changing it invalidates pending codes. Run `npm.cmd start` inside backend. The first output line is the port.
 
 From the repository root, open a second terminal and run the full app with the API enabled.
 
@@ -84,4 +92,4 @@ const app = createApp(pool, key, deliver, origin, registerRoutes)
 
 Read req.user.user_id and req.user.role from the DB-backed middleware. Check resource ownership separately. Bind query values with pool.execute and placeholders. Keep server secrets out of Dart.
 
-Access tokens last up to 15 minutes. Refresh rotates both tokens within the original 30-day session. Serialize refresh requests and replace both tokens together. Logout requires a valid access token and revokes its session. Flutter holds the verified result only in AuthApi.session in memory. Persistent secure storage, automatic renewal, logout UI, live delivery, production TLS and distributed limits remain outside this onboarding slice.
+Access tokens last up to 15 minutes. Refresh rotates both tokens within the original 30-day session. Serialize refresh requests and replace both tokens together. Logout requires a valid access token and revokes its session. Android stores only the refresh token using flutter_secure_storage 11.2.0. Access credentials remain in memory. Web and other platforms use memory only and require a fresh sign-in on restart. Account state is discarded at logout. Server revocation cannot be guaranteed while offline. A lost rotation response can require a new sign-in. Live mode deliberately shows an unavailable state for the four future tabs. Run without GHORBA_API to access the separate prototype workflow.

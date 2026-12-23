@@ -6,6 +6,8 @@ From the repository root, enter `mobile`, run `flutter doctor`, then `flutter pu
 
 Mock mode uses sample details and lets you explore the existing screens without a verified account. Never use mock mode to authorize access to private data.
 
+For a disposable Android test use the [Slice 1 guide](../backend/README.md#slice-1-development-walkthrough). On Windows without symlink support, run `./tool/prepare-android.ps1` in mobile. It handles the desktop plugin-link failure without changing Windows settings. After a previous incomplete Android build, rebuild and reinstall the debug APK after checking registration. The app blocks restoration if its secure-storage plugin is unavailable.
+
 ## Run local phone verification
 
 1. Follow the [backend guide](../backend/README.md) for the Windows toolchain, a disposable local schema, an active Cairo fixture and a private backend/.env file. The [database guide](../database/README.md) documents the schema and checks.

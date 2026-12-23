@@ -1,4 +1,7 @@
+import 'app_layout.dart';
 import 'auth_api.dart';
+import '../core/session.dart';
+import '../data/account.dart';
 
 import 'package:flutter/material.dart';
 
@@ -31,7 +34,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _openGovernoratePicker(AppStorage storage) {
+  bool _loadingLocations = false;
+  Future<void> _openGovernoratePicker(AppStorage storage) async {
+    if (_loadingLocations || _sending) return;
+    FocusScope.of(context).unfocus();
+    List<String> choices;
+    if (AuthApi.enabled) {
+      setState(() => _loadingLocations = true);
+      final session = SessionScope.of(context);
+      try {
+        final rows = await Locations(session.api).load();
+        if (!mounted) return;
+        choices = rows.map((e) => e['name'] as String).toList();
+        if (choices.isEmpty) {
+          AppNotifications.showToast(context, 'لا توجد محافظات متاحة حالياً');
+          return;
+        }
+      } catch (e) {
+        if (mounted) {
+          AppNotifications.showToast(context, ApiFailure.message(e));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _loadingLocations = false);
+      }
+    } else {
+      choices = MockData.governorates;
+    }
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -57,7 +86,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
-              ...MockData.governorates.map((gov) {
+              ...choices.map((gov) {
                 final selected =
                     gov == storage.selectedGovernorate &&
                     _hasSelectedGovernorate;
@@ -107,19 +136,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         AppNotifications.showToast(context, 'أدخل الاسم واختر المحافظة');
         return;
       }
-      var gov = register
-          ? storage.selectedGovernorate.split('—').first.trim()
-          : '';
-      if (gov == 'المنصورة') gov = 'الدقهلية';
+      final gov = register ? storage.selectedGovernorate : '';
       final auth = AuthApi(
         phone.startsWith('1') ? '+20$phone' : phone,
         name,
         gov,
       );
-      _sending = true;
+      setState(() => _sending = true);
       try {
         await auth.request();
         if (!mounted) return;
+        setState(() => _sending = false);
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => OtpVerificationScreen(auth: auth),
@@ -130,7 +157,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           AppNotifications.showToast(context, AuthError.message(error));
         }
       } finally {
-        _sending = false;
+        if (mounted) setState(() => _sending = false);
       }
       return;
     }
@@ -148,12 +175,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final storage = AppStorageScope.of(context);
+    final notice = AuthApi.enabled ? SessionScope.of(context).notice : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SingleChildScrollView(
         child: Column(
           children: [
+            if (_loadingLocations || _sending) const LinearProgressIndicator(),
+            if (notice != null)
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(notice),
+                ),
+              ),
             // Top Dark Navy Hero Section (reusing DottedHeaderPainter from app_top_bar.dart)
             Container(
               width: double.infinity,
@@ -192,7 +229,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // Brand + Step Pill Row
-                            Row(
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Container(
                                   width: 42,
@@ -232,7 +271,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                   ],
                                 ),
-                                const Spacer(),
+
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 11,
@@ -244,8 +283,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       AppRadius.pill,
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+
                                     children: [
                                       Container(
                                         width: 7,
@@ -359,14 +401,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             const SizedBox(height: AppSpacing.lg),
 
                             // Governorate Selector
-                            Row(
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 const _FieldLabel(
                                   icon: Icons.explore_outlined,
                                   label: 'المحافظة الحالية',
                                   iconColor: AppColors.terracotta,
                                 ),
-                                const Spacer(),
+
                                 GestureDetector(
                                   onTap: () => _openGovernoratePicker(storage),
                                   child: const Text(
@@ -484,7 +528,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           // Privacy Assurance Card (using shared TipBanner component)
                           const TipBanner(
                             title: 'خصوصيتك وأمانك أولويتنا',
-                            body: 'هنبعتلك كود في رسالة SMS مجانية لتأكيد الرقم، ومفيش أي بيانات بتتشارك بدون موافقتك.',
+                            body: AuthApi.enabled
+                                ? 'الرمز التجريبي يظهر في نافذة الخادم فقط. لن نرسل رسالة نصية.'
+                                : 'هنبعتلك كود في رسالة SMS مجانية لتأكيد الرقم، ومفيش أي بيانات بتتشارك بدون موافقتك.',
                             icon: Icons.verified_user_outlined,
                             iconBg: AppColors.goldSoft,
                             iconColor: AppColors.navy,
@@ -616,8 +662,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     // Support Link
                     GestureDetector(
                       onTap: () => AppNotifications.showSupportSheet(context),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: const Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+
                         children: [
                           Icon(
                             Icons.support_agent_outlined,
@@ -702,8 +750,10 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+
       children: [
         Icon(icon, size: 17, color: iconColor),
         const SizedBox(width: 6),

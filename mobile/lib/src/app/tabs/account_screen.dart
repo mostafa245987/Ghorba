@@ -1,3 +1,5 @@
+import '../account_page.dart';
+import '../auth_api.dart';
 import 'package:flutter/material.dart';
 import '../../components/app_top_bar.dart';
 import '../../storage/app_storage.dart';
@@ -13,6 +15,7 @@ class AccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if(AuthApi.enabled)return const AccountPage();
     final storage = AppStorageScope.of(context);
 
     return Scaffold(
