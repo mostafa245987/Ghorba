@@ -1,0 +1,457 @@
+{
+  "info": {
+    "name": "Moghtareb Tracking API",
+    "description": "Complete Postman v2.1 collection covering every implemented REST endpoint in the Moghtareb Tracking Screen backend.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "customerToken", "value": "" },
+    { "key": "technicianToken", "value": "" },
+    { "key": "supportToken", "value": "" },
+    { "key": "orderId", "value": "9284" },
+    { "key": "technicianId", "value": "" },
+    { "key": "supportRequestId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "POST Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"سارة علي\",\n  \"email\": \"sara@example.com\",\n  \"phone\": \"01012345678\",\n  \"password\": \"StrongPass@123\",\n  \"role\": \"customer\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "POST Register Technician",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"م. كريم سامي\",\n  \"email\": \"karim.tech@example.com\",\n  \"phone\": \"01099887766\",\n  \"password\": \"StrongPass@123\",\n  \"role\": \"technician\",\n  \"technicianProfile\": {\n    \"displayName\": \"م. كريم سامي\",\n    \"title\": \"فني سباكة معتمد\",\n    \"skills\": [\"سباكة\", \"صيانة سخانات\"],\n    \"neighborhood\": \"المعادي\",\n    \"vehicleType\": \"scooter\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "POST Login Customer (Seeded)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.token) {",
+                  "  pm.collectionVariables.set('customerToken', json.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@moghtareb.app\",\n  \"password\": \"Moghtareb@123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "POST Login Technician (Seeded)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.token) {",
+                  "  pm.collectionVariables.set('technicianToken', json.data.token);",
+                  "}",
+                  "if (json.data && json.data.technician && json.data.technician._id) {",
+                  "  pm.collectionVariables.set('technicianId', json.data.technician._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"tech@moghtareb.app\",\n  \"password\": \"Moghtareb@123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "POST Login Support (Seeded)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.token) {",
+                  "  pm.collectionVariables.set('supportToken', json.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"support@moghtareb.app\",\n  \"password\": \"Moghtareb@123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Technicians",
+      "item": [
+        {
+          "name": "GET List Technicians",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (Array.isArray(json.data) && json.data.length > 0 && json.data[0]._id) {",
+                  "  pm.collectionVariables.set('technicianId', json.data[0]._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/technicians"
+          }
+        },
+        {
+          "name": "GET Technician By ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/technicians/{{technicianId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Orders & Live Tracking",
+      "item": [
+        {
+          "name": "GET My Orders (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "POST Create Order (Customer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"technicianId\": \"{{technicianId}}\",\n  \"serviceCategory\": \"سباكة وكهرباء\",\n  \"orderType\": \"emergency\",\n  \"issueDescription\": \"عطل كهربائي في لوحة المفاتيح\",\n  \"customerAddress\": {\n    \"label\": \"ش 10\",\n    \"street\": \"شارع 10\",\n    \"neighborhood\": \"المعادي\",\n    \"city\": \"القاهرة\",\n    \"building\": \"14\",\n    \"apartment\": \"6\"\n  },\n  \"customerLocation\": {\n    \"lat\": 29.9602,\n    \"lng\": 31.2584\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "GET Order Details (#9284)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "GET Order Technician & Security Code (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/technician"
+          }
+        },
+        {
+          "name": "POST Verify Security Code (Technician)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{technicianToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"MGT-4829\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/verify-code"
+          }
+        },
+        {
+          "name": "GET Order Tracking (Distance & ETA)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/tracking"
+          }
+        },
+        {
+          "name": "PATCH Update Technician Location (Technician)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{technicianToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 29.9615,\n  \"lng\": 31.2601\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/tracking/location"
+          }
+        },
+        {
+          "name": "GET Order Timeline",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/timeline"
+          }
+        },
+        {
+          "name": "PATCH Update Order Status -> inspection (Technician)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{technicianToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"inspection\",\n  \"note\": \"وصل الفني وبدأ فحص العطل\",\n  \"estimatedRepairCostEgp\": 250\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/status"
+          }
+        },
+        {
+          "name": "PATCH Cancel Order (Customer)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"تغير موعد تواجدي بالمنزل\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Chat",
+      "item": [
+        {
+          "name": "GET Order Messages",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/messages"
+          }
+        },
+        {
+          "name": "POST Send Message (Customer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"أنا منتظرك أمام مدخل العمارة رقم 14.\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/messages"
+          }
+        },
+        {
+          "name": "POST Send Message (Technician)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{technicianToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"وصلت أمام العمارة الآن.\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/messages"
+          }
+        },
+        {
+          "name": "PATCH Mark Messages Read (Customer)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/messages/read"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Invoice & Warranty",
+      "item": [
+        {
+          "name": "GET Order Invoice & Cost Summary",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/invoice"
+          }
+        },
+        {
+          "name": "PATCH Submit Cost Estimate & Items (Technician)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{technicianToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"description\": \"تغيير محبس مياه نحاس\", \"quantity\": 1, \"unitPriceEgp\": 150 },\n    { \"description\": \"مصنعية فك وتركيب\", \"quantity\": 1, \"unitPriceEgp\": 100 }\n  ],\n  \"discountEgp\": 0,\n  \"notes\": \"تُخصم رسوم المعاينة (50 ج.م) تلقائياً من الإجمالي\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/invoice"
+          }
+        },
+        {
+          "name": "PATCH Select Payment Method & Approve (Customer)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedPaymentMethod\": \"instapay_wallet\",\n  \"approveEstimate\": true\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/invoice"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Support",
+      "item": [
+        {
+          "name": "POST Create Support Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data._id) {",
+                  "  pm.collectionVariables.set('supportRequestId', json.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"technician_delay\",\n  \"subject\": \"تأخر وصول الفني عن الموعد\",\n  \"description\": \"انتظرت أكثر من الوقت المقدر ولم يتصل الفني بعد.\",\n  \"priority\": \"high\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/support"
+          }
+        },
+        {
+          "name": "GET Order Support Requests",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/support"
+          }
+        },
+        {
+          "name": "GET Support Request By ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/support/{{supportRequestId}}"
+          }
+        },
+        {
+          "name": "PATCH Update Support Request Status (Support)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{supportToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\",\n  \"resolutionNote\": \"تم التواصل مع الفني وتأكيد وصوله خلال 5 دقائق.\"\n}"
+            },
+            "url": "{{baseUrl}}/support/{{supportRequestId}}"
+          }
+        }
+      ]
+    }
+  ]
+}
