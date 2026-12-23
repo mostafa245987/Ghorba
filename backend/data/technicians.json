@@ -1,0 +1,142 @@
+[
+  {
+    "id": 1,
+    "name": "الأسطى أحمد الشاذلي",
+    "specialty": "فني سباكة معتمد • كشف تسريبات وشبكات مياه",
+    "badgeDistrict": "الدقي",
+    "experienceYears": 15,
+    "rating": 4.9,
+    "reviewsCount": 128,
+    "inspectionFee": 100,
+    "etaMinutes": "30 دقيقة",
+    "distanceMeters": "850 م",
+    "phone": "01012345678",
+    "isOpenNow": true,
+    "availabilityStatus": "مفتوح الآن • خدمة طوارئ ٢٤/٧",
+    "verifiedPhotosCount": 14,
+    "isFavorited": false,
+    "trustBadges": [
+      {
+        "id": "verified",
+        "iconKey": "verified_outlined",
+        "label": "موثق رسمياً مع مغترب",
+        "tone": "info"
+      },
+      {
+        "id": "clean_record",
+        "iconKey": "shield_outlined",
+        "label": "سجل جنائي نظيف معتمد",
+        "tone": "neutral"
+      }
+    ],
+    "priceList": [
+      {
+        "id": 1,
+        "iconKey": "water_drop_outlined",
+        "title": "كشف وتحديد تسريب المياه",
+        "subtitle": "فحص بأجهزة حديثة بدون تكسير",
+        "priceEgp": 150
+      },
+      {
+        "id": 2,
+        "iconKey": "plumbing_rounded",
+        "title": "إصلاح أو تغيير خلاط مياه",
+        "subtitle": "مطبخ أو حمام مع اختبار الضغط",
+        "priceEgp": 200
+      },
+      {
+        "id": 3,
+        "iconKey": "cleaning_services_outlined",
+        "title": "تسليك صرف حوض أو بلاعة",
+        "subtitle": "أدوات ميكانيكية حديثة وسريعة",
+        "priceEgp": 180
+      },
+      {
+        "id": 4,
+        "iconKey": "whatshot_outlined",
+        "title": "صيانة أو تركيب سخان مياه",
+        "subtitle": "يشمل فحص الأمان والمحابس",
+        "priceEgp": 250
+      }
+    ],
+    "portfolioCount": 8,
+    "featuredPortfolio": {
+      "title": "تجديد شبكة حمام رئيسي كاملة",
+      "location": "شارع التحرير، الدقي",
+      "timeAgo": "نفذت منذ ٥ أيام",
+      "beforeLabel": "قبل الإصلاح",
+      "afterLabel": "بعد المعالجة ✓"
+    },
+    "featuredReview": {
+      "authorName": "محمود حسن",
+      "authorBadge": "مغترب في الرياض",
+      "serviceTitle": "إصلاح تسريب حمام رئيسي",
+      "rating": 5,
+      "comment": "شغل نظيف جداً والتزم بالموعد والسعر المتفق عليه من غير أي مفاجآت، والحمد لله التسريب اتعالج من أول زيارة.",
+      "timeAgo": "منذ ٣ أيام"
+    }
+  },
+  {
+    "id": 2,
+    "name": "المهندس كريم عبد الله",
+    "specialty": "فني كهرباء منازل • لوحات توزيع وأعطال طارئة",
+    "badgeDistrict": "المهندسين",
+    "experienceYears": 10,
+    "rating": 4.8,
+    "reviewsCount": 94,
+    "inspectionFee": 120,
+    "etaMinutes": "25 دقيقة",
+    "distanceMeters": "1.2 كم",
+    "phone": "01098765432",
+    "isOpenNow": true,
+    "availabilityStatus": "مفتوح الآن • استجابة سريعة",
+    "verifiedPhotosCount": 9,
+    "isFavorited": false,
+    "trustBadges": [
+      {
+        "id": "verified",
+        "iconKey": "verified_outlined",
+        "label": "موثق رسمياً مع مغترب",
+        "tone": "info"
+      },
+      {
+        "id": "clean_record",
+        "iconKey": "shield_outlined",
+        "label": "سجل جنائي نظيف معتمد",
+        "tone": "neutral"
+      }
+    ],
+    "priceList": [
+      {
+        "id": 1,
+        "iconKey": "electrical_services_outlined",
+        "title": "فحص وتحديد عطل قفلة كهرباء",
+        "subtitle": "كشف كامل على الدوائر والمفاتيح",
+        "priceEgp": 180
+      },
+      {
+        "id": 2,
+        "iconKey": "power_outlined",
+        "title": "تركيب أو صيانة لوحة قواطع",
+        "subtitle": "تأمين الأحمال وتنظيم التوصيلات",
+        "priceEgp": 350
+      }
+    ],
+    "portfolioCount": 5,
+    "featuredPortfolio": {
+      "title": "إعادة تنظيم لوحة كهرباء شقة بالكامل",
+      "location": "شارع جامعة الدول، المهندسين",
+      "timeAgo": "نفذت منذ أسبوع",
+      "beforeLabel": "قبل الإصلاح",
+      "afterLabel": "بعد المعالجة ✓"
+    },
+    "featuredReview": {
+      "authorName": "سارة علي",
+      "authorBadge": "مغتربة في دبي",
+      "serviceTitle": "صيانة لوحة القواطع",
+      "rating": 5,
+      "comment": "وصل في الميعاد وشرحلي المشكلة ببساطة قبل ما يبدأ شغل، والسعر كان واضح ومناسب.",
+      "timeAgo": "منذ ٥ أيام"
+    }
+  }
+]
