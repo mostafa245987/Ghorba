@@ -1,0 +1,3 @@
+database/** -text
+backend/** text eol=lf
+src/app/*.dart text eol=lf
