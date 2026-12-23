@@ -1,0 +1,16 @@
+# Local setup
+
+## Run the UI
+
+From the repository root, enter `mobile`, run `flutter doctor`, then `flutter pub get` and `flutter run -d chrome`. Use `flutter devices` to choose another configured platform. The project was assembled with Flutter 3.47.7. Android requires an Android toolchain. Apple builds require macOS and Xcode.
+
+Mock mode uses sample details and lets you explore the existing screens without a verified account. Never use mock mode to authorize access to private data.
+
+## Run local phone verification
+
+1. Follow the [backend guide](../backend/README.md) for the Windows toolchain, a disposable local schema, an active Cairo fixture and a private backend/.env file. The [database guide](../database/README.md) documents the schema and checks.
+2. Start the backend on loopback with `npm start` from backend. Keep its terminal private. Codes appear in that terminal only. No SMS is sent.
+3. From mobile run `flutter run -d chrome --web-hostname=localhost --web-port=7357 --dart-define=GHORBA_API=http://127.0.0.1:3000`. Use the exact origin in WEB_ORIGIN.
+4. Use synthetic test data and select Cairo for the demo fixture. Enter the six digits printed by the backend. Use the same test number for subsequent login.
+
+Stop the processes with Ctrl+C. Restart Flutter without the define to return to mock mode. The API URL is public configuration. Database credentials and the OTP key belong only on the server.

@@ -1,0 +1,5 @@
+database/** -text
+backend/** text eol=lf
+mobile/**/*.dart text eol=lf
+mobile/**/*.png binary
+mobile/**/*.ico binary
