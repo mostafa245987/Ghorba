@@ -83,7 +83,7 @@ async function issueSession(db, userId, sessionId = null) {
   return { user, accessToken, refreshToken }
 }
 
-export function createApp(pool, key, deliver, origin) {
+export function createApp(pool, key, deliver, origin, registerRoutes) {
   check(Buffer.isBuffer(key) && key.length === 32 && typeof deliver === 'function')
   const mac = (...parts) => createHmac('sha256', key).update(JSON.stringify(parts)).digest()
   const app = express()
@@ -179,6 +179,7 @@ export function createApp(pool, key, deliver, origin) {
     await pool.execute('UPDATE auth_sessions SET revoked_at=UTC_TIMESTAMP(6) WHERE session_id=?',[req.sessionId])
     res.sendStatus(204)
   })
+  registerRoutes?.(app, pool)
   app.use((req,res)=>res.status(404).json({error:{code:'not_found'}}))
   app.use((err,req,res,next)=>{
     if (err.publicCode) return res.status(err.status).json({error:{code:err.publicCode}})

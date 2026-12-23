@@ -1,6 +1,8 @@
 # Ghorba onboarding
 
-Development only. Use synthetic data and a disposable local MySQL database. No SMS provider is connected. The server binds to loopback and prints each short-lived test code to its private terminal. Never forward that terminal or retain its output. This adapter rejects non-development mode.
+**Development only. OTPs appear in the local server terminal. No SMS is sent.**
+
+Use synthetic data and a disposable local MySQL database. The server binds to loopback and prints each short-lived test code to its private terminal. Never forward that terminal or retain its output. This adapter rejects non-development mode.
 
 ## Verify a fresh branch
 
@@ -70,6 +72,16 @@ For login send only phone on request, then challenge and code on verify. For reg
 
 ## Reuse
 
-Import createPool, createApp, authenticate and allowRoles from auth.js. Share one pool and mount team routes before the final 404 handler. For example use `router.get('/protected', authenticate(pool), allowRoles('provider','admin'), handler)`. Read req.user.user_id and req.user.role from the DB-backed middleware. Check resource ownership separately. Bind query values with pool.execute and placeholders. Keep server secrets out of Dart.
+Import createPool, createApp, authenticate and allowRoles from auth.js. Pass a synchronous registerRoutes callback as the optional fifth argument. It runs after the auth routes and before the shared 404 and error handlers. Routes inherit the origin check and no-store policy. Body parsing and rate limits under /auth apply only to that prefix. Set appropriate limits and parsers for your own routes.
+
+```js
+function registerRoutes(app, db) {
+  app.get('/protected', authenticate(db), allowRoles('provider', 'admin'),
+    (req, res) => res.json({ role: req.user.role }))
+}
+const app = createApp(pool, key, deliver, origin, registerRoutes)
+```
+
+Read req.user.user_id and req.user.role from the DB-backed middleware. Check resource ownership separately. Bind query values with pool.execute and placeholders. Keep server secrets out of Dart.
 
 Access tokens last up to 15 minutes. Refresh rotates both tokens within the original 30-day session. Serialize refresh requests and replace both tokens together. Logout requires a valid access token and revokes its session. Flutter holds the verified result only in AuthApi.session in memory. Persistent secure storage, automatic renewal, logout UI, live delivery, production TLS and distributed limits remain outside this onboarding slice.

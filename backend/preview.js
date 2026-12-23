@@ -14,7 +14,7 @@ class TabsLayout extends StatelessWidget {
   const TabsLayout({super.key});
   @override
   Widget build(BuildContext context) => const Scaffold(
-    body: Center(child: Text('Verified • dashboard omitted in preview')),
+    body: Center(child: Text('Verified - dashboard omitted in preview')),
   );
 }
 `)

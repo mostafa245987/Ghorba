@@ -8,7 +8,6 @@ import {randomBytes,createHash} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {once} from 'node:events'
 import {createApp,createPool,authenticate,allowRoles} from './auth.js'
-import express from 'express'
 
 test('isolated MySQL 8',async t=>{
   const bin=process.env.MYSQL_BIN || 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
@@ -35,19 +34,20 @@ test('isolated MySQL 8',async t=>{
       {env:{...process.env,MYSQL_PWD:password},input:sql})
     await pool.query("INSERT INTO governorates(name_ar,center) VALUES ('القاهرة',ST_GeomFromText('POINT(30 31)',4326))")
     const codes=new Map()
-    const wrapper=express()
-    wrapper.get('/admin',authenticate(pool),allowRoles('admin'),(req,res)=>res.sendStatus(200))
-    wrapper.use((err,req,res,next)=>res.status(err.status||500).json({error:{code:err.publicCode}}))
-    wrapper.use(createApp(pool,randomBytes(32),(id,c)=>codes.set(id,c)))
-    server=wrapper.listen(0,'127.0.0.1')
+    const origin='http://localhost:7357'
+    const app=createApp(pool,randomBytes(32),(id,c)=>codes.set(id,c),origin,(routes,db)=>{
+      routes.get('/admin',authenticate(db),allowRoles('admin'),(req,res)=>res.json({role:req.user.role}))
+      routes.get('/fault',()=>{throw Error('private detail')})
+    })
+    server=app.listen(0,'127.0.0.1')
     await once(server,'listening')
     async function call(path,body,access,status=200){
-      const r=await fetch('http://127.0.0.1:'+server.address().port+(path==='admin'?'/':'/auth/')+path,{
+      const r=await fetch('http://127.0.0.1:'+server.address().port+'/auth/'+path,{
         method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},
         body:body?JSON.stringify(body):undefined})
       const result=await r.text()
       assert.equal(r.status,status,path+' returned '+r.status)
-      if(result && path!=='admin')return JSON.parse(result)
+      if(result)return JSON.parse(result)
     }
     const input={phone:'01000000001',name:"Test O'Neil",governorate:'القاهرة',role:'admin'}
     async function request(data){
@@ -62,7 +62,28 @@ test('isolated MySQL 8',async t=>{
       session=await call('verify',proof)
       assert.equal(session.user.role,'user')
       assert.equal((await call('me',null,session.accessToken)).full_name,input.name)
-      await call('admin',null,session.accessToken,403)
+    })
+    await t.test('team routes share CORS, no-store, authentication, roles and error handling',async()=>{
+      async function expectRoute(path,status,body,access,source=origin){
+        const headers={Origin:source}
+        if(access) headers.Authorization='Bearer '+access
+        const response=await fetch('http://127.0.0.1:'+server.address().port+path,{headers})
+        assert.equal(response.status,status)
+        assert.equal(response.headers.get('cache-control'),'no-store')
+        assert.equal(response.headers.get('access-control-allow-origin'),source===origin?origin:null)
+        assert.deepEqual(await response.json(),body)
+      }
+      await expectRoute('/admin',401,{error:{code:'invalid_session'}})
+      await expectRoute('/admin',403,{error:{code:'forbidden'}},session.accessToken)
+      await expectRoute('/admin',403,{error:{code:'origin_denied'}},session.accessToken,'http://example.invalid')
+      await pool.execute("UPDATE users SET role='admin' WHERE user_id=?",[session.user.user_id])
+      try {
+        await expectRoute('/admin',200,{role:'admin'},session.accessToken)
+      } finally {
+        await pool.execute("UPDATE users SET role='user' WHERE user_id=?",[session.user.user_id])
+      }
+      await expectRoute('/unknown',404,{error:{code:'not_found'}})
+      await expectRoute('/fault',500,{error:{code:'internal'}})
     })
     await t.test('OTP replay and cooldown',async()=>{
       await call('verify',proof,null,401)
