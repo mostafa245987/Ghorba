@@ -1,0 +1,49 @@
+# Ghorba
+
+Ghorba is an Arabic, right-to-left Flutter prototype for newcomers exploring local services. It includes registration and phone verification, home, governorate and service details, explore, community, map, booking, tracking, invoice and rating, and account screens.
+
+**The app starts in mock mode.** The optional Express and MySQL integration covers registration, login and session management. Other screens use local fixtures. Development OTPs appear only in the server terminal. No SMS is sent.
+
+## Start the prototype
+
+Use Flutter stable with Dart 3.13.5 or a compatible later 3.x release. Chrome is the simplest local target.
+
+```sh
+git clone --branch team-integration/organized-project https://github.com/mostafa245987/Ghorba.git
+cd Ghorba/mobile
+flutter pub get
+flutter run -d chrome
+```
+
+The entry point is [mobile/lib/main.dart](mobile/lib/main.dart). The default workflow needs no database or API credentials. To connect onboarding to the local API, follow the [setup guide](docs/setup.md).
+
+## Repository map
+
+| Directory | Contents |
+| --- | --- |
+| [mobile](mobile/) | Full Flutter project, six platform targets and widget tests |
+| [backend](backend/README.md) | Express authentication API, middleware, configuration and isolated MySQL tests |
+| [database](database/README.md) | 17 ordered migrations, SQL checks, evidence and the [editable ERD](database/Ghorba.drawio) |
+| [docs](docs/architecture.md) | Architecture, [setup](docs/setup.md) and [contribution guide](docs/contributing.md) |
+
+## Verify changes
+
+From the repository root, use the following commands. The final two require Node, npm and the local MySQL binaries described in the [backend guide](backend/README.md).
+
+```sh
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+flutter test --dart-define=GHORBA_API=http://127.0.0.1:3000 test/onboarding_api_test.dart
+flutter build web
+cd ../backend
+npm ci --ignore-scripts
+npm test
+```
+
+The default test run skips the two API-mode cases. The second Flutter test command runs those cases using a simulated HTTP client. The Node suite runs real HTTP requests against a disposable MySQL instance.
+
+## Team workflow
+
+Start your feature branch from the organized branch, keep changes within your feature, and open a pull request for review. The [contribution guide](docs/contributing.md) explains how to bring earlier screen work into the new layout without restoring duplicate paths.

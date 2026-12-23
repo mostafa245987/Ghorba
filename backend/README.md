@@ -6,21 +6,19 @@ Use synthetic data and a disposable local MySQL database. The server binds to lo
 
 ## Verify a fresh branch
 
-Use Windows with Node 24+ (tested on 26), npm, Flutter with Dart 3.10+, and MySQL Server 8.0 including mysql.exe and mysqld.exe. From the Git root in PowerShell run
+Use Windows with Node 24+ (tested on 26), npm, Flutter with Dart 3.13.5 or later in the 3.x line, and MySQL Server 8.0 including mysql.exe and mysqld.exe. From the Git root in PowerShell run
 
 ```powershell
 cd backend
 npm.cmd ci --ignore-scripts
 # Set MYSQL_BIN to your MySQL bin directory if installed elsewhere.
 npm.cmd test
-cd ..
-node backend/preview.js ../ghorba-preview
-cd ../ghorba-preview
+cd ../mobile
 flutter pub get
 flutter test --dart-define=GHORBA_API=http://127.0.0.1:3000
 ```
 
-The Node tests create a temporary server, random credentials and schema, apply all 17 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. The preview command requires a new directory. Upstream stores Flutter lib contents at the Git root and omits teammate screens. The preview creates a clearly marked dashboard placeholder only in that directory.
+The Node tests create a temporary server, random credentials and schema, apply all 17 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
 
 ## Local API setup
 
@@ -42,9 +40,11 @@ Select Cairo in the app for this fixture. Other choices require matching active 
 
 Copy backend/.env.example to backend/.env. Use a unique local account with SELECT on governorates, SELECT and INSERT on users, and SELECT, INSERT and UPDATE on otp_verifications, auth_sessions and session_refresh_tokens. Set DB_NAME, DB_USER, DB_PASSWORD and DB_PORT. Set DB_PUBLIC_KEY to the trusted absolute path of this local MySQL instance's public_key.pem using forward slashes. Keep the private key on the database server. Generate OTP_KEY locally with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and keep it private. Changing it invalidates pending codes. Run `npm.cmd start` inside backend. The first output line is the port.
 
-For the full app copy only src/app/{app_layout,auth_api,onboarding_screen,otp_verification_screen}.dart into lib/src/app after comparing local edits. Keep the team's tabs. Run `flutter pub add http` and copy backend/flutter/test/onboarding_api_test.dart to test/. From the Flutter project root run
+From the repository root, open a second terminal and run the full app with the API enabled.
 
 ```powershell
+cd mobile
+flutter pub get
 flutter run -d chrome --web-hostname=localhost --web-port=7357 --dart-define=GHORBA_API=http://127.0.0.1:3000
 ```
 
