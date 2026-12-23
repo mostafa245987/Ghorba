@@ -32,7 +32,107 @@ SessionController client(
 );
 final stale = throwsA(isA<ApiFailure>().having((e) => e.code, 'code', 'stale'));
 
+class PausedVault extends Store {
+  PausedVault(this.blocked);
+  final String blocked;
+  final saving = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> save(String? refresh) async {
+    if (refresh == blocked) {
+      saving.complete();
+      await release.future;
+    }
+    await super.save(refresh);
+  }
+}
+
 void main() {
+  test(
+    'ordinary 401 during vault write joins rotation and retries once',
+    () async {
+      final store = PausedVault('refresh-B');
+      final requests = <String, List<String?>>{};
+      final oldResponse = Completer<http.Response>();
+      final oldSent = Completer<void>();
+      var rotations = 0;
+      final s = client(store, (r) async {
+        final path = r.url.path;
+        if (path == '/auth/refresh') {
+          rotations++;
+          return http.Response(jsonEncode(pair('B')), 200);
+        }
+        final token = r.headers['authorization'];
+        (requests[path] ??= []).add(token);
+        if (token == 'Bearer access-B') return http.Response('{}', 200);
+        if (path == '/api/v1/me') return expired();
+        oldSent.complete();
+        return oldResponse.future;
+      });
+      await s.restore();
+      await s.login(pair('A'), s.generation);
+      final generation = s.generation;
+      final old = s.request('GET', '/api/v1/me/addresses');
+      await oldSent.future;
+      final renewing = s.request('GET', '/api/v1/me');
+      await store.saving.future;
+      expect(store.value, 'refresh-A');
+      oldResponse.complete(http.Response('{}', 401));
+      // Drain the response callbacks while the vault is still blocked.
+      await pumpEventQueue();
+      store.release.complete();
+      await Future.wait([old, renewing]);
+      expect(s.phase, Phase.signedIn);
+      expect(s.generation, generation);
+      expect(store.value, 'refresh-B');
+      expect(rotations, 1);
+      expect(requests, {
+        '/api/v1/me/addresses': ['Bearer access-A', 'Bearer access-B'],
+        '/api/v1/me': ['Bearer access-A', 'Bearer access-B'],
+      });
+    },
+  );
+
+  test('old account 401 cannot join the new account rotation', () async {
+    final store = PausedVault('refresh-C');
+    final staleResponse = Completer<http.Response>();
+    final sent = Completer<void>();
+    final requests = <String>[];
+    final s = client(store, (r) async {
+      requests.add(r.url.path);
+      if (r.url.path == '/auth/refresh') {
+        expect(jsonDecode(r.body), {'refreshToken': 'refresh-B'});
+        return http.Response(jsonEncode(pair('C')), 200);
+      }
+      if (r.url.path == '/old') {
+        sent.complete();
+        return staleResponse.future;
+      }
+      if (r.headers['authorization'] == 'Bearer access-B') return expired();
+      return http.Response('{}', 200);
+    });
+    await s.restore();
+    await s.login(pair('A'), s.generation);
+    final old = expectLater(s.request('GET', '/old'), stale);
+    await sent.future;
+    await s.clear();
+    await s.login(pair('B'), s.generation);
+    final renewing = s.request('GET', '/current');
+    await store.saving.future;
+    staleResponse.complete(http.Response('{}', 401));
+    try {
+      // Must finish while the new account's vault is still paused.
+      await old.timeout(const Duration(seconds: 2));
+    } finally {
+      store.release.complete();
+    }
+    await renewing;
+    expect(requests, ['/old', '/current', '/auth/refresh', '/current']);
+    expect(s.phase, Phase.signedIn);
+    expect(store.value, 'refresh-C');
+  });
+
   test('concurrent requests share a single renewal and retry once', () async {
     final store = Store();
     var rotations = 0;
@@ -80,16 +180,20 @@ void main() {
   });
   test('suspension rejects session without renewal', () async {
     final store = Store();
+    final paths = <String>[];
     final s = client(store, (r) async {
-      expect(r.url.path, '/api/v1/me');
+      paths.add(r.url.path);
       return http.Response('{}', 401);
     });
     await s.restore();
     await s.login(pair('A'), s.generation);
     await expectLater(
       s.request('GET', '/api/v1/me'),
-      throwsA(isA<ApiFailure>()),
+      throwsA(
+        isA<ApiFailure>().having((e) => e.code, 'code', 'invalid_session'),
+      ),
     );
+    expect(paths, ['/api/v1/me']);
     expect(store.value, isNull);
     expect(s.phase, Phase.signedOut);
   });

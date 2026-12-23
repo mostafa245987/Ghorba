@@ -16,6 +16,7 @@ test('isolated MySQL 8',async t=>{
       const origin='http://localhost:7357'
       const app=createApp(pool,randomBytes(32),(id,c)=>codes.set(id,c),origin,(routes,db)=>{
         registerAccount(routes,db)
+        routes.get('/api/v1/probe',(req,res)=>res.json({cursor:req.query.cursor}))
         routes.get('/admin',authenticate(db),allowRoles('admin'),(req,res)=>res.json({role:req.user.role}))
         routes.get('/fault',()=>{throw Error('private detail')})
       })
@@ -122,6 +123,16 @@ test('isolated MySQL 8',async t=>{
         const p=await request({...input,phone:'01000000003'})
         await pool.execute('UPDATE otp_verifications SET created_at=NOW()-INTERVAL 6 MINUTE, expires_at=NOW()-INTERVAL 1 MINUTE WHERE challenge_id=UNHEX(?)',[p.challenge])
         await call('verify',p,null,401)
+      })
+      await t.test('account query rules stay scoped to account endpoints',async()=>{
+        const api='http://127.0.0.1:'+server.address().port+'/api/v1'
+        const probe=await fetch(api+'/probe?cursor=next')
+        assert.equal(probe.status,200)
+        assert.deepEqual(await probe.json(),{cursor:'next'})
+        for(const path of ['/me','/governorates','/governorates/1/neighborhoods']){
+          assert.equal((await fetch(api+path+'?cursor=next')).status,400)
+        }
+        assert.equal((await fetch(api+'/governorates?q=Test')).status,200)
       })
       await accountTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,input)
     } finally {

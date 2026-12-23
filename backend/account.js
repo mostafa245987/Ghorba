@@ -105,22 +105,22 @@ async function clearDefault(db,user) {
 export function registerAccount(app,pool) {
   const api = express.Router()
   app.use('/api/v1',api)
-  api.use(rateLimit({windowMs:60000,limit:180,message:{error:{code:'rate_limited'}}}),
+  const checks = [rateLimit({windowMs:60000,limit:180,message:{error:{code:'rate_limited'}}}),
     (req,res,next)=>{
       if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) {
         check(req.is('application/json'),415,'json_required')
       }
       check(Object.keys(req.query).length===0 || req.path==='/governorates')
       next()
-    },express.json({limit:'8kb',inflate:false}))
-  api.get('/governorates',async (req,res)=>{
+    },express.json({limit:'8kb',inflate:false})]
+  api.get('/governorates',checks,async (req,res)=>{
     check(Object.keys(req.query).every(k => k === 'q'))
     const q = req.query.q === undefined ? '' : text(req.query.q,100)
     const [items] = await pool.execute(`SELECT governorate_id AS id,name_ar AS name FROM governorates
       WHERE is_active=1 AND LOCATE(?,name_ar)>0 ORDER BY name_ar,governorate_id`,[q])
     res.json({items})
   })
-  api.get('/governorates/:id/neighborhoods', async (req,res)=>{
+  api.get('/governorates/:id/neighborhoods',checks,async (req,res)=>{
     const gov = id(req.params.id)
     const items = await transaction(pool, async db=>{
       await locality(db,gov,null)
@@ -130,9 +130,9 @@ export function registerAccount(app,pool) {
     res.json({items})
   })
 
-  api.use('/me',authenticate(pool))
-  api.get('/me',async (req,res)=>res.json(await getProfile(pool,req.user.user_id)))
-  api.get('/me/addresses',async (req,res)=>{
+  const signedIn = [...checks,authenticate(pool)]
+  api.get('/me',signedIn,async (req,res)=>res.json(await getProfile(pool,req.user.user_id)))
+  api.get('/me/addresses',signedIn,async (req,res)=>{
     const [rows] = await pool.execute(addressQuery+' ORDER BY is_default DESC,address_id',[req.user.user_id])
     res.json({items:rows.map(address)})
   })
@@ -149,7 +149,7 @@ export function registerAccount(app,pool) {
     res.status(status).json(result)
   }
 
-  api.patch('/me',write(async (db,user,req)=>{
+  api.patch('/me',signedIn,write(async (db,user,req)=>{
     fields(req.body,['fullName','email','governorateId','neighborhoodId'])
     const data = {...await getProfile(db,user), ...req.body}
     const email = data.email === null ? null : text(data.email,254)
@@ -159,8 +159,8 @@ export function registerAccount(app,pool) {
       WHERE user_id=?`,[text(data.fullName,160),email,data.governorateId,data.neighborhoodId,user])
     return getProfile(db,user)
   }))
-  api.post('/me/addresses',write(createAddress,201))
-  api.patch('/me/addresses/:id',write(async (db,user,req)=>{
+  api.post('/me/addresses',signedIn,write(createAddress,201))
+  api.patch('/me/addresses/:id',signedIn,write(async (db,user,req)=>{
     fields(req.body,editable)
     const current = await owned(db,user,req.params.id)
     const data = values({...current,...req.body})
@@ -169,7 +169,7 @@ export function registerAccount(app,pool) {
       [...data,user,current.id])
     return owned(db,user,current.id)
   }))
-  api.put('/me/addresses/:id/default',write(async (db,user,req)=>{
+  api.put('/me/addresses/:id/default',signedIn,write(async (db,user,req)=>{
     check(req.body===undefined || (req.body && !Array.isArray(req.body) && !Object.keys(req.body).length))
     const current = await owned(db,user,req.params.id)
     await locality(db,current.governorateId,current.neighborhoodId)
@@ -177,7 +177,7 @@ export function registerAccount(app,pool) {
     await db.execute('UPDATE user_addresses SET is_default=1 WHERE user_id=? AND address_id=?',[user,current.id])
     return owned(db,user,current.id)
   }))
-  api.delete('/me/addresses/:id',write(async (db,user,req)=>{
+  api.delete('/me/addresses/:id',signedIn,write(async (db,user,req)=>{
     check(req.body===undefined)
     const current = await owned(db,user,req.params.id)
     try {

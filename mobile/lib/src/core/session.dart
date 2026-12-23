@@ -256,13 +256,20 @@ class SessionController extends ChangeNotifier {
         result = await send(access);
       } on ApiFailure catch (e) {
         current();
+        if (e.code != 'expired' && e.code != 'invalid_session') rethrow;
         if (access == _access) {
-          if (e.code != 'expired') rethrow;
-          await _renew(epoch);
-        } else if (e.code != 'invalid_session' && e.code != 'expired') {
-          rethrow;
+          // The server can retire this token before the vault saves its replacement.
+          final pending = _rotation;
+          if (pending != null) {
+            await pending;
+          } else if (e.code == 'expired') {
+            await _renew(epoch);
+          } else {
+            rethrow;
+          }
         }
         current();
+        if (access == _access) rethrow;
         result = await send(_access);
       }
       current();
