@@ -286,10 +286,9 @@ class _BookingPageState extends State<BookingPage> {
       }
       Json data;
       if (_section == 'bookings') {
-        data = await repo.read('/bookings', {
-          if (_role == 'provider') 'role': 'provider',
-          'offset': '0',
-        });
+        data = _role == 'user'
+            ? await repo.myBookings()
+            : await repo.read('/bookings', {'role': 'provider', 'offset': '0'});
       } else if (_section == 'slots') {
         data = await repo.read('/slots/mine', {'offset': '0'});
       } else if (_section == 'invoices') {
@@ -918,7 +917,7 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
       _error = null;
     });
     try {
-      final created = await repo.send('/bookings', payload, key: _key(scope));
+      final created = await repo.createBooking(payload, key: _key(scope));
       _keys.remove(scope);
       if (!mounted) return;
       await Navigator.pushReplacement<void, void>(
@@ -1384,7 +1383,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       _error = null;
     });
     try {
-      final booking = await repo.read('/bookings/$id');
+      final booking = await repo.detail(id);
       Json? invoice;
       if (booking['invoiceId'] != null) {
         try {
@@ -1416,7 +1415,13 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
         }
       });
     } catch (e) {
-      if (current()) setState(() => _error = ApiFailure.message(e));
+      if (current()) {
+        setState(() {
+          _error = ApiFailure.message(e);
+          if (e is ApiFailure && e.code == 'not_found') _booking = null;
+          if (_booking != null) _actionError = _error;
+        });
+      }
     } finally {
       if (current()) setState(() => _busy = false);
     }
@@ -1432,6 +1437,17 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       await action();
       if (mounted) await _load();
     } catch (e) {
+      if (mounted &&
+          e is ApiFailure &&
+          const {
+            'not_pending',
+            'retry',
+            'not_found',
+            'invalid_transition',
+            'network',
+          }.contains(e.code)) {
+        await _load();
+      }
       if (mounted) setState(() => _actionError = ApiFailure.message(e));
     } finally {
       if (mounted) setState(() => _writing = false);
@@ -1445,13 +1461,45 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     }, method: 'PUT');
   });
 
+  bool _confirming = false;
+
   Future<void> _cancel() async {
-    final ok = await _confirm(
-      context,
-      'إلغاء الحجز',
-      'هل تريد إلغاء هذا الحجز؟ لا يمكن التراجع.',
-    );
-    if (ok && mounted) await _transition('cancelled', note: 'إلغاء الحجز');
+    final booking = _booking;
+    if (booking == null || _confirming || _writing || _busy) return;
+    final role = booking['role'];
+    final status = booking['status'];
+    if (!const {'customer', 'technician'}.contains(role) ||
+        !const {'pending', 'confirmed', 'en_route'}.contains(status)) {
+      setState(
+        () => _actionError = ApiFailure.message(
+          const ApiFailure('invalid_transition'),
+        ),
+      );
+      await _load();
+      return;
+    }
+    final pendingCustomer = role == 'customer' && status == 'pending';
+    _confirming = true;
+    try {
+      final ok = await _confirm(
+        context,
+        'إلغاء الحجز',
+        pendingCustomer
+            ? 'يمكن تعديل الصورة فقط. لتغيير الوصف أو العنوان أو الموعد، ألغِ الحجز ثم احجز من جديد. هل تريد إلغاء الحجز الآن؟ لا يمكن التراجع.'
+            : 'هل تريد إلغاء هذا الحجز؟ لا يمكن التراجع.',
+      );
+      if (!ok || !mounted || booking != _booking) return;
+      if (pendingCustomer) {
+        await _write(() async {
+          final updated = await repo.cancelPending(booking);
+          if (mounted) setState(() => _booking = updated);
+        });
+      } else {
+        await _transition('cancelled', note: 'إلغاء الحجز');
+      }
+    } finally {
+      _confirming = false;
+    }
   }
 
   Future<void> _requestPin() => _write(() async {

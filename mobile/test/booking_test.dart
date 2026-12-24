@@ -88,24 +88,30 @@ void main() {
             ],
           });
         }
-        if (path.endsWith('/bookings') && r.method == 'POST') {
+        if (path == '/api/v1/me') return ok({'role': 'user'});
+        if (path == '/bookings' && r.method == 'POST') {
+          expect(r.headers['idempotency-key'], isNotEmpty);
           body = jsonDecode(r.body) as Json;
-          return ok({'id': '94'});
-        }
-        if (path.endsWith('/bookings/94')) {
           return ok({
-            'id': '94',
-            'status': 'pending',
-            'role': 'customer',
-            'version': 1,
-            'code': 'GH-REQUEST',
-            'service': {'name': 'تركيب'},
-            'address': {'label': 'المنزل'},
-            'inspectionFee': '52.37',
-            'technicianName': 'فني تجريبي',
-            'customerName': 'مقيم',
-            'paymentMethod': 'cash',
-            'urgency': 'scheduled',
+            'booking': {'id': '94', 'role': 'customer'},
+          });
+        }
+        if (path == '/bookings/94') {
+          return ok({
+            'booking': {
+              'id': '94',
+              'status': 'pending',
+              'role': 'customer',
+              'version': 1,
+              'code': 'GH-REQUEST',
+              'service': {'name': 'تركيب'},
+              'address': {'label': 'المنزل'},
+              'inspectionFee': '52.37',
+              'technicianName': 'فني تجريبي',
+              'customerName': 'مقيم',
+              'paymentMethod': 'cash',
+              'urgency': 'scheduled',
+            },
           });
         }
         return ok({'items': []});
@@ -152,8 +158,11 @@ void main() {
       'compact en-route status uses server tracking and protects arrival input for $role',
       (tester) async {
         final session = await login((r) async {
+          if (r.url.path == '/api/v1/me') {
+            return ok({'role': role == 'customer' ? 'user' : 'provider'});
+          }
           if (r.url.path.endsWith('/bookings/24')) {
-            return ok({
+            final data = {
               'id': '24',
               'role': role,
               'code': 'GH-QA',
@@ -173,7 +182,13 @@ void main() {
                   'created': '2031-02-15T09:00:00Z',
                 },
               ],
-            });
+            };
+            if (role == 'customer') {
+              expect(r.url.path, '/bookings/24');
+              return ok({'booking': data});
+            }
+            expect(r.url.path, '/api/v1/booking/bookings/24');
+            return ok(data);
           }
           if (r.url.path.endsWith('/tracking')) {
             return ok({
@@ -296,41 +311,43 @@ void main() {
         if (path.endsWith('/me')) {
           return ok({'role': 'user', 'fullName': 'عميل', 'governorateId': '1'});
         }
-        if (path.endsWith('/bookings/7')) {
+        if (path == '/bookings/7') {
           return ok({
-            'id': '7',
-            'code': 'GH-ABC',
-            'status': 'completed',
-            'version': 5,
-            'role': 'customer',
-            'urgency': 'scheduled',
-            'paymentMethod': 'cash',
-            'problemDescription': 'تسريب مياه',
-            'inspectionFee': '50.00',
-            'customerName': 'عميل',
-            'technicianName': 'فني',
-            'service': {'id': '1', 'name': 'إصلاح', 'price': '100.00'},
-            'address': {'label': 'سكن', 'streetDetails': 'شارع تجريبي'},
-            'created': '2030-01-01T10:00:00Z',
-            'completed': '2030-01-01T11:00:00Z',
-            'invoiceId': '9',
-            'unread': 0,
-            'history': [
-              {
-                'version': 1,
-                'toStatus': 'pending',
-                'actor': 'customer',
-                'note': null,
-                'created': '2030-01-01T10:00:00Z',
-              },
-              {
-                'version': 5,
-                'toStatus': 'completed',
-                'actor': 'technician',
-                'note': null,
-                'created': '2030-01-01T11:00:00Z',
-              },
-            ],
+            'booking': {
+              'id': '7',
+              'code': 'GH-ABC',
+              'status': 'completed',
+              'version': 5,
+              'role': 'customer',
+              'urgency': 'scheduled',
+              'paymentMethod': 'cash',
+              'problemDescription': 'تسريب مياه',
+              'inspectionFee': '50.00',
+              'customerName': 'عميل',
+              'technicianName': 'فني',
+              'service': {'id': '1', 'name': 'إصلاح', 'price': '100.00'},
+              'address': {'label': 'سكن', 'streetDetails': 'شارع تجريبي'},
+              'created': '2030-01-01T10:00:00Z',
+              'completed': '2030-01-01T11:00:00Z',
+              'invoiceId': '9',
+              'unread': 0,
+              'history': [
+                {
+                  'version': 1,
+                  'toStatus': 'pending',
+                  'actor': 'customer',
+                  'note': null,
+                  'created': '2030-01-01T10:00:00Z',
+                },
+                {
+                  'version': 5,
+                  'toStatus': 'completed',
+                  'actor': 'technician',
+                  'note': null,
+                  'created': '2030-01-01T11:00:00Z',
+                },
+              ],
+            },
           });
         }
         if (path.endsWith('/messages')) return ok({'items': []});

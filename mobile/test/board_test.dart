@@ -16,7 +16,7 @@ void main() {
     final sent = Completer<void>(), reply = Completer<http.Response>();
     final session = await login((r) async {
       if (r.url.path.endsWith('/posts')) {
-        if (r.url.queryParameters['q'] == 'old') {
+        if (r.url.queryParameters['search'] == 'old') {
           sent.complete();
           return reply.future;
         }
@@ -73,7 +73,7 @@ void main() {
         }
         if (path.endsWith('/posts')) {
           return ok({
-            'items': [
+            'posts': [
               {
                 'id': '42',
                 'title': 'سؤال تجريبي',
@@ -82,9 +82,10 @@ void main() {
                 'neighborhood': 'الحي',
                 'mine': false,
                 'marked': false,
-                'votes': 1,
-                'answers': 0,
-                'voted': false,
+                'upvotes_count': 1,
+                'replies_count': 0,
+                'is_upvoted': false,
+                'is_bookmarked': false,
                 'created': '2030-01-01',
               },
             ],

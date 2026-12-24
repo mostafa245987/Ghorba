@@ -16,6 +16,11 @@ class ApiFailure implements Exception {
       switch (error is ApiFailure ? error.code : '') {
         'invalid_location' => 'اختر محافظة ومنطقة متطابقتين',
         'invalid_input' => 'راجع البيانات المطلوبة',
+        'invalid_photo' => 'أدخل رابط صورة صالحاً يبدأ بـ https://',
+        'not_pending' => 'لم يعد الحجز قيد الانتظار. حدّث التفاصيل لمعرفة حالته',
+        'immutable_booking_terms' => 'يمكن تعديل الصورة فقط. لتغيير الوصف أو العنوان أو الموعد، ألغِ الحجز ثم احجز من جديد',
+        'multiple_photos' => 'لا يمكن استبدال عدة صور برابط واحد',
+        'invalid_title' => 'اكتب عنواناً لا يتجاوز 180 حرفاً',
         'invalid_session' => 'انتهت الجلسة. سجّل الدخول من جديد',
         'address_in_use' => 'العنوان مرتبط بحجز ولا يمكن حذفه',
         'storage' => 'تعذّر الوصول للتخزين الآمن. أعد المحاولة',

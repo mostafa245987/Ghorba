@@ -108,6 +108,7 @@ void main() {
           'role': 'user',
         });
       }
+      if (path == '/community/posts') return ok({'posts': []});
       if (path == '/api/v1/directory/centers') {
         return ok({
           'items': [

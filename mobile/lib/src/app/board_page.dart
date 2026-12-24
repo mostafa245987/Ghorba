@@ -605,10 +605,7 @@ class _BoardPageState extends State<BoardPage> {
               TextButton.icon(
                 onPressed: x['mine']
                     ? null
-                    : () => m.load(
-                        path: 'items/$kind/$id/vote',
-                        body: {'voted': !x['voted']},
-                      ),
+                    : () => m.vote(kind, id, !x['voted']),
                 icon: Icon(
                   x['voted'] ? Icons.thumb_up : Icons.thumb_up_outlined,
                 ),
