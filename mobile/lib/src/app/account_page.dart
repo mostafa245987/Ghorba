@@ -6,6 +6,7 @@ import '../core/session.dart';
 import '../data/account.dart';
 import '../styles/global.dart';
 import 'app_layout.dart';
+import 'booking_page.dart';
 
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
@@ -148,6 +149,26 @@ class _AccountPageState extends State<AccountPage> {
                       child: const Text('تعديل الملف الشخصي'),
                     ),
                     const Divider(),
+                    Card(
+                      child: ListTile(
+                        key: const Key('bookings'),
+                        leading: const Icon(Icons.handyman_outlined),
+                        title: Text(
+                          user['role'] == 'provider'
+                              ? 'أعمالي ومواعيدي'
+                              : user['role'] == 'admin'
+                              ? 'الفواتير والنزاعات'
+                              : 'حجوزاتي وطلبات الصيانة',
+                        ),
+                        subtitle: const Text('الحجوزات، التتبع، الفواتير والضمان'),
+                        trailing: const Icon(Icons.chevron_left),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const BookingPage(),
+                          ),
+                        ),
+                      ),
+                    ),
                     const Text(
                       'عناويني',
                       style: TextStyle(

@@ -1,3 +1,5 @@
+import {bookingTests} from './booking.tests.js'
+import {registerBooking} from './booking.js'
 import {communityTests} from './community.tests.js'
 import {registerCommunity} from './community.js'
 import {pageOfTwenty} from './pagination.js'
@@ -36,6 +38,7 @@ test('isolated MySQL 8',async t=>{
         registerDirectory(routes,db)
         registerLiving(routes,db)
         registerCommunity(routes,db)
+        registerBooking(routes,db)
         routes.get('/api/v1/probe',(req,res)=>res.json({cursor:req.query.cursor}))
         routes.get('/admin',authenticate(db),allowRoles('admin'),(req,res)=>res.json({role:req.user.role}))
         routes.get('/fault',()=>{throw Error('private detail')})
@@ -158,6 +161,7 @@ test('isolated MySQL 8',async t=>{
       const actors=await directoryTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,input)
       const peer=await livingTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,actors)
       await communityTests(t,pool,'http://127.0.0.1:'+server.address().port,actors,peer)
+      await bookingTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,actors,peer)
     } finally {
       server?.close()
     }

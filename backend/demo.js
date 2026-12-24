@@ -1,3 +1,4 @@
+import {seedBooking} from './bookingFixtures.js'
 import {seedLiving} from './livingFixtures.js'
 import {seedDirectory} from './directoryFixtures.js'
 import { randomBytes } from 'node:crypto'
@@ -11,6 +12,7 @@ await withDatabase(async (pool, config) => {
     VALUES (1,'المعادي',ST_GeomFromText('POINT(30 31)',4326))`)
   await seedDirectory(pool)
   await seedLiving(pool)
+  await seedBooking(pool)
   const server = spawn(process.execPath, ['server.js'], {
     windowsHide: true,
     stdio: 'inherit',

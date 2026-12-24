@@ -8,11 +8,14 @@ import '../storage/app_storage.dart';
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 import '../utils/notifications.dart';
+import 'auth_api.dart';
+import 'booking_page.dart';
 import 'tabs/tabs_layout.dart';
 
 /// Screen 12: Digital Invoice, Warranty Certificate & Rating ("تمت الصيانة بنجاح واستلام الخدمة").
 class InvoiceRatingScreen extends StatefulWidget {
-  const InvoiceRatingScreen({super.key});
+  final String? bookingId;
+  const InvoiceRatingScreen({super.key, this.bookingId});
 
   @override
   State<InvoiceRatingScreen> createState() => _InvoiceRatingScreenState();
@@ -44,6 +47,12 @@ class _InvoiceRatingScreenState extends State<InvoiceRatingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthApi.enabled) {
+      final id = widget.bookingId;
+      return id == null
+          ? const BookingPage()
+          : BookingDetailPage(bookingId: id, focusInvoice: true);
+    }
     final storage = AppStorageScope.of(context);
     const tech = MockData.primaryTechnician;
 

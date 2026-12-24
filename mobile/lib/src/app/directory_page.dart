@@ -10,6 +10,7 @@ import '../core/session.dart';
 import '../data/directory.dart';
 import '../styles/global.dart';
 import 'app_layout.dart';
+import 'booking_request_screen.dart';
 
 const labels = {
   'home': 'دليلك في المحافظة',
@@ -507,6 +508,20 @@ class _DirectoryPageState extends State<DirectoryPage> {
       ],
       Wrap(
         children: [
+          if (detail && x['kind'] == 'provider' && m.profile['role'] == 'user')
+            FilledButton(
+              key: ValueKey("book-${x['id']}"),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BookingRequestScreen(
+                    providerId: '${x['id']}',
+                    providerName: '${x['name']}',
+                  ),
+                ),
+              ),
+              child: const Text('طلب معاينة / حجز موعد'),
+            ),
           if (detail) reportButton(context, x['kind'], x['id']),
           if (!detail)
             TextButton(
