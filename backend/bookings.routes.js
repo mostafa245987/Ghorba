@@ -1,167 +1,81 @@
-import { Router } from "express";
-import { pool } from "./db.js";
-import { requireAuth } from "./auth.js";
+import {authenticatedRouter,check,one} from './auth.js'
+import {fields,text} from './account.js'
+import {changeStatus,createBooking,detail,listBookings,lockBooking} from './booking.js'
 
-const router = Router();
-router.use(requireAuth);
+function photo(value){
+  const url=text(value,1024)
+  check(URL.canParse(url))
+  const parsed=new URL(url)
+  check(parsed.protocol==='https:'&&!parsed.username&&!parsed.password)
+  return url
+}
 
-// Create a booking request.
-router.post("/", async (req, res, next) => {
-  try {
-    const {
-      technicianId,
-      problemCategory,
-      description = "",
-      photoUrl = null,
-      timingMode,
-      requestedDay = null,
-      timeSlot = null,
-      address
-    } = req.body;
+async function customerBooking(db,item){
+  check(item?.role==='customer',404,'not_found')
+  const image=await one(db,`SELECT image_url FROM booking_photos
+    WHERE booking_id=? ORDER BY photo_id LIMIT 1`,[item.id])
+  return {...item,photo_url:image?.image_url??null,problem_category:item.issueTags[0]??null,
+    description:item.problemDescription,timing_mode:item.urgency,inspection_fee:item.inspectionFee,
+    address_title:item.address.label,address_details:item.address.streetDetails,address_note:item.address.landmarkNotes}
+}
 
-    if (!problemCategory || !address?.title || !address?.details) {
-      return res.status(400).json({
-        message: "problemCategory, address.title and address.details are required"
-      });
-    }
-
-    if (typeof description !== "string" || description.length > 200) {
-      return res.status(400).json({ message: "Description must be 200 characters or fewer" });
-    }
-
-    if (!["emergency", "scheduled"].includes(timingMode)) {
-      return res.status(400).json({ message: "timingMode must be emergency or scheduled" });
-    }
-
-    if (timingMode === "scheduled" && (!requestedDay || !timeSlot)) {
-      return res.status(400).json({
-        message: "requestedDay and timeSlot are required for scheduled bookings"
-      });
-    }
-
-    const result = await pool.query(
-      `INSERT INTO bookings
-       (user_id, technician_id, problem_category, description, photo_url,
-        timing_mode, requested_day, time_slot, address_title, address_details,
-        address_note, inspection_fee)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,50)
-       RETURNING *`,
-      [
-        req.user.id,
-        technicianId || null,
-        problemCategory,
-        description,
-        photoUrl,
-        timingMode,
-        timingMode === "scheduled" ? requestedDay : null,
-        timingMode === "scheduled" ? timeSlot : null,
-        address.title,
-        address.details,
-        address.note || null
-      ]
-    );
-
-    res.status(201).json({ message: "Booking created", booking: result.rows[0] });
-  } catch (error) {
-    next(error);
+async function create(db,user,req){
+  const {photoUrl,problemCategory,description,timingMode,...body}=req.body??{}
+  if(problemCategory!==undefined){
+    check(body.issueTags===undefined)
+    body.issueTags=[text(problemCategory,60)]
   }
-});
-
-// Get the signed-in user's bookings.
-router.get("/my", async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      "SELECT * FROM bookings WHERE user_id = $1 ORDER BY created_at DESC",
-      [req.user.id]
-    );
-    res.json({ bookings: result.rows });
-  } catch (error) {
-    next(error);
+  if(description!==undefined){
+    check(body.problemDescription===undefined)
+    body.problemDescription=description
   }
-});
-
-// Get one booking belonging to the signed-in user.
-router.get("/:id", async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      "SELECT * FROM bookings WHERE id = $1 AND user_id = $2",
-      [req.params.id, req.user.id]
-    );
-
-    if (!result.rowCount) return res.status(404).json({ message: "Booking not found" });
-    res.json({ booking: result.rows[0] });
-  } catch (error) {
-    next(error);
+  if(timingMode!==undefined){
+    check(body.urgency===undefined)
+    body.urgency=timingMode
   }
-});
+  const item=await createBooking(db,user,{body,get:name=>req.get(name)},photoUrl==null?null:photo(photoUrl))
+  return {message:'Booking created',booking:await customerBooking(db,item)}
+}
 
-// Update booking details while it is still pending.
-router.patch("/:id", async (req, res, next) => {
-  try {
-    const current = await pool.query(
-      "SELECT * FROM bookings WHERE id = $1 AND user_id = $2",
-      [req.params.id, req.user.id]
-    );
-
-    if (!current.rowCount) return res.status(404).json({ message: "Booking not found" });
-    if (current.rows[0].status !== "pending") {
-      return res.status(409).json({ message: "Only pending bookings can be edited" });
-    }
-
-    const old = current.rows[0];
-    const address = req.body.address || {};
-
-    const result = await pool.query(
-      `UPDATE bookings SET
-        problem_category = $1,
-        description = $2,
-        timing_mode = $3,
-        requested_day = $4,
-        time_slot = $5,
-        address_title = $6,
-        address_details = $7,
-        address_note = $8,
-        updated_at = NOW()
-       WHERE id = $9 AND user_id = $10
-       RETURNING *`,
-      [
-        req.body.problemCategory ?? old.problem_category,
-        req.body.description ?? old.description,
-        req.body.timingMode ?? old.timing_mode,
-        req.body.requestedDay ?? old.requested_day,
-        req.body.timeSlot ?? old.time_slot,
-        address.title ?? old.address_title,
-        address.details ?? old.address_details,
-        address.note ?? old.address_note,
-        req.params.id,
-        req.user.id
-      ]
-    );
-
-    res.json({ booking: result.rows[0] });
-  } catch (error) {
-    next(error);
+async function update(db,user,{params,body}){
+  const booking=await lockBooking(db,user,params.id)
+  check(booking.role==='customer',404,'not_found')
+  check(booking.status==='pending',409,'not_pending')
+  fields(body,['photoUrl','problemCategory','description','problemDescription','issueTags','timingMode',
+    'urgency','requestedDay','timeSlot','slotId','address','addressId','providerId','serviceId','paymentMethod'])
+  if('description' in body)text(body.description,200)
+  if('problemDescription' in body)text(body.problemDescription,200)
+  check(Object.keys(body).every(k=>k==='photoUrl'),409,'immutable_booking_terms')
+  const url=photo(body.photoUrl)
+  const [photos]=await db.execute(`SELECT photo_id FROM booking_photos
+    WHERE booking_id=? ORDER BY photo_id LIMIT 2 FOR UPDATE`,[params.id])
+  check(photos.length<=1,409,'multiple_photos')
+  if(photos.length){
+    await db.execute('UPDATE booking_photos SET image_url=?,uploaded_at=NOW(6) WHERE booking_id=? AND photo_id=?',
+      [url,params.id,photos[0].photo_id])
+  }else{
+    await db.execute('INSERT INTO booking_photos(booking_id,image_url) VALUES(?,?)',[params.id,url])
   }
-});
+  return {booking:await customerBooking(db,await detail(db,user,params.id))}
+}
 
-// Cancel a booking.
-router.patch("/:id/cancel", async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      `UPDATE bookings SET status = 'cancelled', updated_at = NOW()
-       WHERE id = $1 AND user_id = $2 AND status = 'pending'
-       RETURNING *`,
-      [req.params.id, req.user.id]
-    );
+async function cancel(db,user,{params,body}){
+  if(body!==undefined)check(body&&!Array.isArray(body)&&Object.keys(body).every(k=>k==='note'))
+  const item=await changeStatus(db,user,params.id,{status:'cancelled',note:body?.note},true)
+  return {message:'Booking cancelled',booking:await customerBooking(db,item)}
+}
 
-    if (!result.rowCount) {
-      return res.status(404).json({ message: "Pending booking not found" });
-    }
-
-    res.json({ message: "Booking cancelled", booking: result.rows[0] });
-  } catch (error) {
-    next(error);
-  }
-});
-
-export default router;
+export function createBookingsRouter(pool,throttle){
+  const {api,route}=authenticatedRouter(pool,'32kb',throttle)
+  route('post','/',[],create,['user'],201)
+  route('get','/my',['offset'],async(db,user,req)=>{
+    const {items,next}=await listBookings(db,user,req.query,true)
+    return {bookings:items,next}
+  },['user'])
+  route('get','/:id',[],async(db,user,req)=>({
+    booking:await customerBooking(db,await detail(db,user,req.params.id))
+  }),['user'])
+  route('patch','/:id',[],update,['user'])
+  route('patch','/:id/cancel',[],cancel,['user'])
+  return api
+}

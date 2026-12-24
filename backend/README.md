@@ -6,9 +6,9 @@ Use synthetic data and a disposable local MySQL database. The server binds to lo
 
 ## Slice 1 development walkthrough
 
-Use the [account API reference](../docs/account-api.md) and [OpenAPI definition](../docs/account.openapi.json). The canonical server is backend/server.js. Alternative/legacy servers (the root src server and the old standalone bookings.routes.js/community.routes.js/db.js files, where present) are not part of this flow. Booking, tracking and simulated payments are documented in [BOOKING.md](BOOKING.md); community and safety in [COMMUNITY.md](COMMUNITY.md).
+Use the [account API reference](../docs/account-api.md) and [OpenAPI definition](../docs/account.openapi.json). The canonical server is backend/server.js. [Shared route registration](routes.js) includes the [booking and community adapters](../docs/endpoints.md#customer-and-community-adapters-13). Booking, tracking and simulated payments are documented in [BOOKING.md](BOOKING.md); community and safety in [COMMUNITY.md](COMMUNITY.md).
 
-From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V019, adds synthetic Cairo/Maadi fixtures plus a synthetic approved provider with services, slots and resident addresses, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
+From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V020, adds synthetic Cairo/Maadi fixtures plus a synthetic approved provider with services, slots and resident addresses, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
 
 From mobile on Windows run `./tool/prepare-android.ps1` to resolve dependencies and check native plugin registration, then `flutter run -d <emulator-id> -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985`. Chrome can use `http://127.0.0.1:31985` with localhost port 7357. Android debug uses a separate .dev app ID and a local-only cleartext allowlist. Release disables cleartext. No production delivery or real SMS is configured.
 
@@ -26,7 +26,7 @@ flutter pub get
 flutter test --dart-define=GHORBA_API=http://127.0.0.1:3000
 ```
 
-The Node tests create a temporary server, random credentials and schema, apply all 19 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
+The Node tests create a temporary server, random credentials and schema, apply all 20 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
 
 ## Local API setup
 

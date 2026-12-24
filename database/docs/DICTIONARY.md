@@ -1,5 +1,5 @@
 # Ghorba • physical MySQL 8.4.13 dictionary
-Generated from the V017 INFORMATION_SCHEMA export; updated from V018 migration DDL (precise review reporting). V019 seeds governorate data and does not change table structure. The original catalog evidence remains historical. Each table is InnoDB, Dynamic row format, utf8mb4_unicode_ci unless a field overrides it. FK rules below come from the live catalog. A dash under default means no non-null default in the catalog. Field order follows ordinal position. Full SQL bodies are in the migrations and evidence JSONL files.
+Generated from the V017 INFORMATION_SCHEMA export; updated from V018 migration DDL (precise review reporting). V019 seeds governorate data and does not change table structure. V020 adds community bookmarks. The original catalog evidence remains historical. Each table is InnoDB, Dynamic row format, utf8mb4_unicode_ci unless a field overrides it. FK rules below come from the live catalog. A dash under default means no non-null default in the catalog. Field order follows ordinal position. Full SQL bodies are in the migrations and evidence JSONL files.
 ## Identity / governorates
 | Field | Type | Nullable | Default | Attributes and collation |
 |---|---|---|---|---|
@@ -548,6 +548,19 @@ Generated from the V017 INFORMATION_SCHEMA export; updated from V018 migration D
 - BEFORE UPDATE #1 gh_guard_community_answers
 - BEFORE INSERT #1 gh_initial_community_answers
 - AFTER UPDATE #1 gh_log_community_answers
+
+## Community / community_bookmarks
+| Field | Type | Nullable | Default | Attributes and collation |
+|---|---|---|---|---|
+| user_id | bigint unsigned | NO | - |  |
+| post_id | bigint unsigned | NO | - |  |
+| created_at | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED |
+
+- UNIQUE BTREE PRIMARY (user_id, post_id)
+- BTREE recent_bookmarks (user_id, created_at DESC, post_id DESC)
+- BTREE post_id (post_id)
+- FK community_bookmarks_ibfk_1 (user_id) → users (user_id) UPDATE NO ACTION, DELETE NO ACTION
+- FK community_bookmarks_ibfk_2 (post_id) → community_posts (post_id) UPDATE NO ACTION, DELETE NO ACTION
 
 ## Community / post_votes
 | Field | Type | Nullable | Default | Attributes and collation |

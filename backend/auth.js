@@ -111,6 +111,30 @@ export const allowRoles = (...roles) => (req, res, next) => {
   next()
 }
 
+export function apiLimit(){
+  return rateLimit({windowMs:60000,limit:180,message:{error:{code:'rate_limited'}}})
+}
+
+export function authenticatedRouter(pool,limit,throttle=apiLimit()){
+  const api=express.Router()
+  api.use(throttle,authenticate(pool),express.json({limit,inflate:false}))
+  function route(method,path,keys,fn,roles=['user','provider','admin'],status=200){
+    api[method](path,allowRoles(...roles),async(req,res)=>{
+      check(Object.keys(req.query).every(k=>keys.includes(k)&&typeof req.query[k]==='string'))
+      const user=req.user.user_id
+      const data=await transaction(pool,async db=>{
+        if(method!=='get'){
+          check(await one(db,`SELECT 1 FROM users u WHERE user_id=? AND role=? AND ${active} FOR UPDATE`,
+            [user,req.user.role]),401,'invalid_session')
+        }
+        return fn(db,user,req)
+      })
+      res.status(status).json(data)
+    })
+  }
+  return {api,route}
+}
+
 async function issueSession(db, userId, sessionId = null) {
   const accessToken = token(), refreshToken = token()
   if (sessionId) {

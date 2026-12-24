@@ -1,7 +1,5 @@
-import express from 'express'
-import {rateLimit} from 'express-rate-limit'
 import {randomBytes,randomInt,createHmac,createHash,timingSafeEqual} from 'node:crypto'
-import {authenticate,allowRoles,check,one,transaction} from './auth.js'
+import {authenticatedRouter,check,one} from './auth.js'
 import {fields,id,text} from './account.js'
 import {pageOfTwenty} from './pagination.js'
 
@@ -54,7 +52,7 @@ async function guarded(fn,code='conflict'){
   }
 }
 
-async function lockBooking(db,user,key){
+export async function lockBooking(db,user,key){
   const booking=found(await one(db,`SELECT booking_id,booking_code,user_id,provider_id,technician_id,
     provider_service_id,slot_id,payment_method,status,version,note_ar
     FROM service_bookings WHERE booking_id=? FOR UPDATE`,[id(key)]))
@@ -75,7 +73,7 @@ const bookingSelect=`SELECT b.booking_id id,b.booking_code code,b.status,b.versi
   FROM service_bookings b JOIN users u ON u.user_id=b.user_id
   JOIN users t ON t.user_id=b.technician_id WHERE b.booking_id=?`
 
-async function detail(db,user,key){
+export async function detail(db,user,key){
   const raw=await one(db,bookingSelect,[id(key)])
   if(!raw)return null
   const role=raw.customerId===user?'customer':raw.technicianId===user?'technician':null
@@ -139,7 +137,7 @@ async function ownedInvoice(db,user,key,lock=true){
   return invoice
 }
 
-async function createBooking(db,user,req){
+export async function createBooking(db,user,req,photoUrl=null){
   const b=req.body
   fields(b,['providerId','serviceId','addressId','issueTags','problemDescription','urgency','slotId','paymentMethod','note'])
   check(b.urgency==='scheduled'||b.urgency==='emergency')
@@ -153,6 +151,7 @@ async function createBooking(db,user,req){
   check(b.urgency==='scheduled'?slotId!==null:slotId===null)
   const nonce=nonceOf(req)
   const args=[providerId,serviceId,addressId,slotId,tags,description,b.urgency,b.paymentMethod,note]
+  if(photoUrl!==null)args.push(photoUrl)
   const hash=hashArgs(args)
   const nonceBuf=Buffer.from(nonce,'ascii')
   const old=await one(db,`SELECT booking_id,request_hash FROM service_bookings
@@ -202,13 +201,18 @@ async function createBooking(db,user,req){
     serviceSnapshot,provider.inspection_fee,JSON.stringify(tags),description,b.urgency,slotId,seat,
     b.paymentMethod,note,user]))
   const created=await one(db,'SELECT booking_id FROM service_bookings WHERE user_id=? AND idempotency_key=?',[user,nonceBuf])
+  if(photoUrl!==null)await db.execute('INSERT INTO booking_photos(booking_id,image_url) VALUES(?,?)',[created.booking_id,photoUrl])
   return detail(db,user,created.booking_id)
 }
 
-async function changeStatus(db,user,key,b){
+export async function changeStatus(db,user,key,b,pendingCustomerOnly=false){
   fields(b,['status','note'])
   const note=b.note==null?null:text(b.note,300)
   const booking=await lockBooking(db,user,key)
+  if(pendingCustomerOnly){
+    found(booking.role==='customer')
+    check(booking.status==='pending',409,'not_pending')
+  }
   const current=booking.status
   const target=b.status
   const cancel=['pending','confirmed','en_route'].includes(current)&&target==='cancelled'
@@ -271,11 +275,16 @@ async function verifyPin(db,user,key,b,secret){
   return detail(db,user,booking.booking_id)
 }
 
-async function listBookings(db,user,q,asProvider){
-  const roleCheck=asProvider?'b.technician_id=?':'b.user_id=?'
+export async function listBookings(db,user,q,withDetails=false){
   check(q.role===undefined||['customer','provider'].includes(q.role))
   const provider=q.role==='provider'
+  const extra=withDetails?`b.issue_tags->>'$[0]' problem_category,
+    b.problem_description description,b.urgency_type timing_mode,b.inspection_fee_snapshot inspection_fee,
+    b.address_snapshot->>'$.label' address_title,b.address_snapshot->>'$.streetDetails' address_details,
+    b.address_snapshot->'$.landmarkNotes' address_note,
+    (SELECT image_url FROM booking_photos WHERE booking_id=b.booking_id ORDER BY photo_id LIMIT 1) photo_url,`:''
   const data=await pageOf(db,q,`SELECT b.booking_id id,b.booking_code code,b.status,b.urgency_type urgency,
+    ${extra}
     b.problem_description problemDescription,b.inspection_fee_snapshot inspectionFee,
     ${daystamp('b.created_at')} created,${daystamp('b.completed_at')} completed,
     u.full_name customerName,t.full_name technicianName,
@@ -393,13 +402,13 @@ async function paymentProjection(db,transactionId){
     FROM payment_transactions WHERE transaction_id=?`,[transactionId])
 }
 
-async function payInvoice(db,user,key,b){
+async function payInvoice(db,user,req){
+  const {params:{id:key},body:b}=req
   const invoiceId=id(key)
   check(b===undefined||(b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).every(k=>k==='simulate')))
   const simulate=b?.simulate??'succeeded'
   check(['succeeded','declined'].includes(simulate))
-  const nonce=nonceOf({get:name=>name==='Idempotency-Key'?db.__nonce:undefined})
-  // The caller stores the request header on db to avoid a second lookup.
+  const nonce=nonceOf(req)
   const invoice=await ownedInvoice(db,user,invoiceId)
   check(invoice.user_id===user,404,'not_found')
   check(invoice.issued_at!==null,409,'not_issued')
@@ -429,10 +438,11 @@ async function payInvoice(db,user,key,b){
   return {payment:await paymentProjection(db,tx.transaction_id),invoice:await invoiceJson(db,invoice.invoice_id)}
 }
 
-async function refundInvoice(db,user,key,b){
+async function refundInvoice(db,user,req){
+  const {params:{id:key},body:b}=req
   const invoiceId=id(key)
   check(b===undefined||(b&&typeof b==='object'&&!Array.isArray(b)&&!Object.keys(b).length))
-  const nonce=nonceOf({get:name=>name==='Idempotency-Key'?db.__nonce:undefined})
+  const nonce=nonceOf(req)
   const invoice=found(await one(db,`SELECT invoice_id,total_amount,payment_method,issued_at
     FROM invoices WHERE invoice_id=? FOR UPDATE`,[invoiceId]))
   check(invoice.issued_at!==null,409,'not_issued')
@@ -620,28 +630,12 @@ async function adminDisputes(db,q){
   return pageOfTwenty(items,offset)
 }
 
-export function registerBooking(app,pool,secret){
+export function registerBooking(app,pool,secret,throttle){
   if(!Buffer.isBuffer(secret)||secret.length!==32)throw Error('Missing arrival signing key')
-  const api=express.Router()
+  const {api,route}=authenticatedRouter(pool,'32kb',throttle)
   app.use('/api/v1/booking',api)
-  api.use(rateLimit({windowMs:60000,limit:180,message:{error:{code:'rate_limited'}}}),
-    authenticate(pool),express.json({limit:'32kb',inflate:false}))
-  function route(method,path,keys,fn,roles){
-    api[method](path,roles?allowRoles(...roles):(req,res,next)=>next(),async(req,res)=>{
-      check(Object.keys(req.query).every(k=>keys.includes(k)&&typeof req.query[k]==='string'))
-      const user=req.user.user_id
-      res.json(await transaction(pool,async db=>{
-        if(method!=='get'){
-          check(await one(db,`SELECT 1 FROM users WHERE user_id=? AND role=? AND status='active'
-            AND is_phone_verified=1 FOR UPDATE`,[user,req.user.role]),401,'invalid_session')
-          db.__nonce=req.get('Idempotency-Key')
-        }
-        return fn(db,user,req)
-      }))
-    })
-  }
   const any=undefined
-  route('get','/bookings',['role','offset'],(db,user,req)=>listBookings(db,user,req.query,false),any)
+  route('get','/bookings',['role','offset'],(db,user,req)=>listBookings(db,user,req.query),any)
   route('post','/bookings',[],(db,user,req)=>createBooking(db,user,req),['user'])
   route('get','/bookings/:id',[],(db,user,req)=>detail(db,user,req.params.id).then(found),any)
   route('put','/bookings/:id/status',[],(db,user,req)=>changeStatus(db,user,req.params.id,req.body),any)
@@ -656,8 +650,8 @@ export function registerBooking(app,pool,secret){
   route('put','/bookings/:id/invoice/lines',[],(db,user,req)=>draftLines(db,user,req.params.id,req.body),['provider'])
   route('post','/bookings/:id/invoice/issue',[],(db,user,req)=>issueInvoice(db,user,req.params.id),['provider'])
   route('post','/bookings/:id/review',[],(db,user,req)=>createReview(db,user,req.params.id,req.body),['user'])
-  route('post','/invoices/:id/pay',[],(db,user,req)=>payInvoice(db,user,req.params.id,req.body),['user'])
-  route('post','/invoices/:id/refund',[],(db,user,req)=>refundInvoice(db,user,req.params.id,req.body),['admin'])
+  route('post','/invoices/:id/pay',[],(db,user,req)=>payInvoice(db,user,req),['user'])
+  route('post','/invoices/:id/refund',[],(db,user,req)=>refundInvoice(db,user,req),['admin'])
   route('post','/invoices/:id/disputes',[],(db,user,req)=>openDispute(db,user,req.params.id,req.body),['user'])
   route('post','/invoices/:id/warranty/claim',[],(db,user,req)=>claimWarranty(db,user,req.params.id,req.body),['user'])
   route('get','/slots/mine',['offset'],(db,user,req)=>mySlots(db,user,req.query),['provider'])

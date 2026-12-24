@@ -1,15 +1,12 @@
 import {bookingTests} from './booking.tests.js'
 import {seedAswan} from './aswanSeed.js'
 import {readFileSync,existsSync} from 'node:fs'
-import {registerBooking} from './booking.js'
+import {registerRoutes} from './routes.js'
 import {communityTests} from './community.tests.js'
-import {registerCommunity} from './community.js'
 import {pageOfTwenty} from './pagination.js'
 import {livingTests} from './living.tests.js'
-import {registerLiving} from './living.js'
 import {directoryTests} from './directory.tests.js'
 import {registerDirectory} from './directory.js'
-import { registerAccount } from './account.js'
 import { accountTests } from './account.tests.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -36,11 +33,7 @@ test('isolated MySQL 8',async t=>{
       const codes=new Map()
       const origin='http://localhost:7357'
       const app=createApp(pool,randomBytes(32),(id,c)=>codes.set(id,c),origin,(routes,db)=>{
-        registerAccount(routes,db)
-        registerDirectory(routes,db)
-        registerLiving(routes,db)
-        registerCommunity(routes,db)
-        registerBooking(routes,db,randomBytes(32))
+        registerRoutes(routes,db,randomBytes(32))
         routes.get('/api/v1/probe',(req,res)=>res.json({cursor:req.query.cursor}))
         routes.get('/admin',authenticate(db),allowRoles('admin'),(req,res)=>res.json({role:req.user.role}))
         routes.get('/fault',()=>{throw Error('private detail')})
@@ -125,13 +118,17 @@ test('isolated MySQL 8',async t=>{
         await call('me',null,pair.accessToken,401)
         await call('refresh',pair,null,401)
       })
-      await t.test('server.js entry point and local delivery',async()=>{
+      function startServer(){
         const child=spawn(process.execPath,['server.js'],{windowsHide:true,env:{
-          ...process.env,NODE_ENV:'development',OTP_MODE:'local',PORT:'0',
+          ...process.env,NODE_ENV:'development',OTP_MODE:'local',PORT:'0',WEB_ORIGIN:origin,
           OTP_KEY:randomBytes(32).toString('hex'),...config
         }})
+        const line=async()=>String((await once(child.stdout,'data',{signal:AbortSignal.timeout(8000)}))[0]).trim()
+        return {child,line}
+      }
+      await t.test('server.js entry point and local delivery',async()=>{
+        const {child,line}=startServer()
         try {
-          const line=async()=>String((await once(child.stdout,'data',{signal:AbortSignal.timeout(8000)}))[0]).trim()
           const url='http://127.0.0.1:'+Number(await line())+'/auth/'
           const post=(path,data)=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
           const delivered=line()
@@ -171,6 +168,11 @@ test('isolated MySQL 8',async t=>{
       const peer=await livingTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,actors)
       await communityTests(t,pool,'http://127.0.0.1:'+server.address().port,actors,peer)
       await bookingTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,actors,peer)
+      const {child,line}=startServer()
+      try{
+        const base='http://127.0.0.1:'+Number(await line())
+        await adapterTests(t,pool,base,origin,actors,peer,replay)
+      }finally{child.kill()}
       await t.test('email OTP requires email, delivers to recipient, and never saves before verify',async()=>{
         const sent=[]
         const mailApp=createApp(pool,randomBytes(32),(id,code,meta)=>sent.push({id,code,meta}),origin,null,{requireEmail:true})
@@ -326,3 +328,148 @@ test('isolated MySQL 8',async t=>{
     }
   })
 })
+
+async function adapterTests(t,pool,base,origin,{user,admin},peer,replay){
+  async function api(path,token=user,body,method=body?'POST':'GET',status=200,key){
+    const headers={'Content-Type':'application/json',Authorization:'Bearer '+token}
+    if(key)headers['Idempotency-Key']=key
+    const response=await fetch(base+path,{method,headers,body:JSON.stringify(body)})
+    const data=await response.json()
+    if(status===null)return {status:response.status,data}
+    assert.equal(response.status,status,method+' '+path+' '+JSON.stringify(data.error))
+    return data
+  }
+  await t.test('PATCH preflight, authentication, input limits and error envelopes',async()=>{
+    const path='/bookings/1/cancel'
+    const preflight=await fetch(base+path,{method:'OPTIONS',headers:{Origin:origin,
+      'Access-Control-Request-Method':'PATCH','Access-Control-Request-Headers':'Authorization, Content-Type'}})
+    assert.equal(preflight.status,204)
+    assert.equal(preflight.headers.get('access-control-allow-origin'),origin)
+    assert.match(preflight.headers.get('access-control-allow-methods'),/\bPATCH\b/)
+    for(const url of ['/bookings/my','/community/bookmarks']){
+      assert.equal((await api(url,null,undefined,'GET',401)).error.code,'invalid_session')
+    }
+    await api(path,null,{},'PATCH',401)
+    await api('/bookings',user,{description:'x'.repeat(33000)},'POST',413)
+    await api('/community/posts',user,{body:'x'.repeat(17000)},'POST',413)
+  })
+  await t.test('customer aliases reuse booking idempotency, immutable terms and seat release',async()=>{
+    const [[ids]]=await pool.query(`SELECT p.provider_id providerId,s.provider_service_id serviceId,
+      a.address_id addressId FROM service_providers p JOIN users u ON p.user_id=u.user_id
+      JOIN provider_services s USING(provider_id) JOIN user_addresses a ON a.is_default=1
+      JOIN users c ON c.user_id=a.user_id WHERE u.phone_number='+201000000026' AND c.phone_number='+201000000023'`)
+    const [slot]=await pool.execute(`INSERT INTO provider_slots(provider_id,starts_at,ends_at)
+      VALUES(?,NOW()+INTERVAL 40 DAY,NOW()+INTERVAL 40 DAY+INTERVAL 1 HOUR)`,[ids.providerId])
+    const body={...ids,slotId:String(slot.insertId),problemCategory:'pipe',description:'Tap leak',
+      timingMode:'scheduled',paymentMethod:'cash',photoUrl:'https://example.invalid/before.jpg'}
+    const create=(data,status,actor=user)=>api('/bookings',actor,data,'POST',status,'compat-booking')
+    for(const bad of [{description:'x'.repeat(201)},{timingMode:'later'},{slotId:null},{userId:'1'}]){
+      await create({...body,...bad},400)
+    }
+    await create(body,404,peer)
+    const [{booking},retry]=await Promise.all([create(body,201),create(body,201)])
+    assert.equal(retry.booking.id,booking.id)
+    assert.equal(booking.photo_url,body.photoUrl)
+    assert.equal(booking.problem_category,'pipe')
+    await create({...body,photoUrl:null},409)
+    const path='/bookings/'+booking.id
+    const summary=(await api('/bookings/my')).bookings.find(x=>x.id===booking.id)
+    for(const key of ['problem_category','photo_url','description','timing_mode','inspection_fee',
+      'address_title','address_details','address_note'])assert.equal(summary[key],booking[key])
+    assert(!(await api('/bookings/my',peer)).bookings.some(x=>x.id===booking.id))
+    assert.deepEqual((await api(path)).booking,booking)
+    assert.equal((await api('/api/v1/booking'+path)).problemDescription,body.description)
+    await api(path,peer,undefined,'GET',404)
+    const patch={photoUrl:'https://example.invalid/after.jpg'}
+    await api(path,peer,patch,'PATCH',404)
+    await api(path+'/cancel',peer,{},'PATCH',404)
+    await api(path,user,{photoUrl:'file:///private'},'PATCH',400)
+    await api(path,user,{description:'x'.repeat(201)},'PATCH',400)
+    assert.equal((await api(path,user,{description:'Change'},'PATCH',409)).error.code,'immutable_booking_terms')
+    const edited=(await api(path,user,patch,'PATCH')).booking
+    assert.equal(edited.photo_url,patch.photoUrl)
+    assert.equal(edited.description,body.description)
+    assert.equal(edited.history.length,1)
+    const cancel=()=>api(path+'/cancel',user,{},'PATCH',null)
+    const race=await Promise.all([cancel(),cancel()])
+    assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+    assert.equal(race.find(r=>r.status===200).data.booking.status,'cancelled')
+    assert.equal((await api(path,user,patch,'PATCH',409)).error.code,'not_pending')
+    assert.equal((await api(path+'/cancel',user,{},'PATCH',409)).error.code,'not_pending')
+    const result=await api('/api/v1/booking'+path)
+    assert.deepEqual(result.history.map(h=>h.toStatus),['pending','cancelled'])
+    const [[reservation]]=await pool.execute('SELECT status FROM slot_reservations WHERE booking_id=?',[booking.id])
+    assert.equal(reservation.status,'released')
+    const {booking:confirmed}=await api('/bookings',user,body,'POST',201,'compat-confirmed')
+    await pool.execute("UPDATE service_bookings SET status='confirmed',changed_by_user_id=technician_id WHERE booking_id=?",
+      [confirmed.id])
+    const confirmedPath='/bookings/'+confirmed.id
+    await api(confirmedPath,user,patch,'PATCH',409)
+    await api(confirmedPath+'/cancel',user,{},'PATCH',409)
+    assert.equal((await api(confirmedPath)).booking.status,'confirmed')
+  })
+  await t.test('community aliases filter, protect anonymous replies and share canonical votes',async()=>{
+    const [[place]]=await pool.query(`SELECT g.name_ar city,n.name_ar district FROM neighborhoods n
+      JOIN governorates g USING(governorate_id) WHERE neighborhood_id=1`)
+    const body={...place,category:'سكن وإيجارات',title:'Quiet Street',body:'Walking distance'}
+    const publish=(data,status)=>api('/community/posts',user,data,'POST',status,'compat-post')
+    for(const bad of [{title:' '},{title:'x'.repeat(181)},{category:'unknown'},{body:'a@b'},{district:'missing'}]){
+      await publish({...body,...bad},400)
+    }
+    const {post}=await publish(body,201)
+    assert.deepEqual((await publish(body,201)).post,post)
+    await publish({...body,title:'Different'},409)
+    const path='/community/posts/'+post.id
+    const query=new URLSearchParams({...place,category:body.category,search:'quiet'})
+    assert.deepEqual((await api('/community/posts?'+query,peer)).posts.map(p=>p.id),[post.id])
+    query.set('search','elsewhere')
+    assert.deepEqual((await api('/community/posts?'+query)).posts,[])
+    const replies=path+'/replies'
+    await api(replies,peer,{body:' '},'POST',400,'compat-answer')
+    const add=()=>api(replies,peer,{body:'Try this street'},'POST',201,'compat-answer')
+    const {reply}=await add()
+    assert.equal((await add()).reply.id,reply.id)
+    assert.deepEqual((await api(replies,peer)).replies,[reply])
+    const thread=await api(path)
+    assert.equal(thread.post.replies_count,1)
+    assert.equal(thread.replies[0].body,reply.body)
+    assert(!/user_id|phone|email|moderator/.test(JSON.stringify(thread)))
+    await api(path+'/upvote',user,{},'POST',403)
+    const vote=()=>api(path+'/upvote',peer,{})
+    assert.deepEqual(await vote(),{isUpvoted:true,upvotesCount:1})
+    assert.equal((await api('/api/v1'+path,peer)).post.voted,true)
+    assert.deepEqual(await vote(),{isUpvoted:false,upvotesCount:0})
+    const race=await Promise.all([vote(),vote()])
+    assert.deepEqual(race.map(x=>x.isUpvoted).sort(),[false,true])
+    assert.equal((await api(path,peer)).post.upvotes_count,0)
+  })
+  await t.test('private bookmarks serialize, survive V020 replay and respect moderation',async()=>{
+    const {post}=await api('/community/posts',user,{title:'Library',body:'Open today',topic:'study',
+      governorateId:'1',neighborhoodId:'1'},'POST',201,'compat-library')
+    const path='/community/posts/'+post.id
+    const toggle=()=>api(path+'/bookmark',peer,{})
+    const saved=async actor=>(await api('/community/bookmarks',actor)).posts
+    const race=await Promise.all([toggle(),toggle()])
+    assert.deepEqual(race.map(x=>x.isBookmarked).sort(),[false,true])
+    assert.deepEqual(await saved(peer),[])
+    assert.deepEqual(await toggle(),{isBookmarked:true})
+    replay()
+    assert.deepEqual((await saved(peer)).map(p=>p.id),[post.id])
+    const [[savedRow]]=await pool.execute('SELECT user_id FROM community_bookmarks WHERE post_id=?',[post.id])
+    const insert='INSERT INTO community_bookmarks(user_id,post_id) VALUES(?,?)'
+    await assert.rejects(pool.execute(insert,[savedRow.user_id,post.id]),{code:'ER_DUP_ENTRY'})
+    await assert.rejects(pool.execute(insert,[savedRow.user_id,'0']),{code:'ER_NO_REFERENCED_ROW_2'})
+    await assert.rejects(pool.execute(insert,['0',post.id]),{code:'ER_NO_REFERENCED_ROW_2'})
+    assert.deepEqual(await saved(user),[])
+    assert.equal((await api(path,user)).post.is_bookmarked,false)
+    assert.equal((await api(path,peer)).post.is_bookmarked,true)
+    await api('/api/v1/community/moderate/post/'+post.id,admin,
+      {version:post.version,revision:post.revision,action:'hide',reason:'Fixture'},'PUT')
+    assert.deepEqual(await saved(peer),[])
+    await api(path,peer,undefined,'GET',404)
+    await api(path+'/replies',peer,undefined,'GET',404)
+    await api(path+'/replies',peer,{body:'test'},'POST',404,'hidden-reply')
+    await api(path+'/bookmark',peer,{},'POST',404)
+    await api(path+'/upvote',peer,{},'POST',404)
+  })
+}

@@ -1,6 +1,6 @@
 # Mounted API endpoint inventory
 
-80 explicit method/path declarations in the canonical Express server after the-newst integration. Excludes the static /media/aswan mount and the separate, unmounted tracking-backend prototype. Auth routes use `/auth`; other modules use `/api/v1`. Parameterized paths count as one declaration, and distinct methods count separately. This is a source inventory, not an assertion that all routes were exercised by a single test run. Excludes old unmounted route drafts.
+93 explicit method/path declarations in the canonical Express server after the-newst integration. Excludes the static /media/aswan mount and the separate, unmounted tracking-backend prototype. Authentication uses `/auth`. Flutter uses `/api/v1` for other modules. The adapters use `/bookings` and `/community`. Parameterized paths count as one declaration, and distinct methods count separately. This is a source inventory, not an assertion that all routes were exercised by a single test run.
 
 Role and resource rules: OTP request/verify, password login and governorate lookup do not require an existing access token; refresh requires a valid refresh credential. Password setup requires a valid access session; an exact first-setup retry is accepted, but overwriting a password returns 409 password_already_set. Protected writes require sessions and applicable roles, ownership or administrative authority. Living requires `user`; provider management and slots require `provider`; moderation/refunds require `admin`. See the module guides for detailed payload and state rules.
 
@@ -125,3 +125,35 @@ Source: `backend/booking.js`
 | GET | `/api/v1/booking/admin/invoices` |
 | GET | `/api/v1/booking/admin/disputes` |
 | PUT | `/api/v1/booking/admin/disputes/:id` |
+
+## Customer and community adapters (13)
+
+[Shared registration](../backend/routes.js) mounts these authenticated routes alongside the Flutter API. Each adapter shares the matching module's limit of 180 requests per minute per IP. IDs are strings. Lists expose a next offset. Errors use `{"error":{"code":"..."}}`.
+
+| Method | Mounted path |
+|---|---|
+| POST | `/bookings` |
+| GET | `/bookings/my` |
+| GET | `/bookings/:id` |
+| PATCH | `/bookings/:id` |
+| PATCH | `/bookings/:id/cancel` |
+| GET | `/community/posts` |
+| POST | `/community/posts` |
+| GET | `/community/posts/:id` |
+| GET | `/community/posts/:id/replies` |
+| POST | `/community/posts/:id/replies` |
+| POST | `/community/posts/:id/upvote` |
+| POST | `/community/posts/:id/bookmark` |
+| GET | `/community/bookmarks` |
+
+### [Customer bookings](../backend/bookings.routes.js)
+
+Use the [booking creation fields](../backend/BOOKING.md) and an `Idempotency-Key`. The 32 KiB adapter also accepts `problemCategory` for a single issue tag, `description` for `problemDescription`, and `timingMode` for `urgency`. Supply only one spelling of each. V010 requires an approved provider, an active service, a saved address owned by the customer, a payment method and a nonblank description of at most 200 characters. Scheduled bookings need a real slot ID. Free-form addresses, technician-only requests, day/time labels and client-supplied fees cannot establish these references. Optional `photoUrl` must use HTTPS.
+
+Creation returns 201 with `message` and `booking`. The customer list returns `bookings` and `next`. Detail and update return `booking`. A pending customer may PATCH a single photo with `{"photoUrl":"https://example.invalid/issue.jpg"}`. This writes only the V010 photo attachment. V010's `gh_booking_change` trigger makes terms immutable and rejects same-status updates. Attempting to edit terms returns 409 `immutable_booking_terms`. PATCH cancellation accepts an optional `note` and returns `message` and `booking`. Both PATCH routes return 409 `not_pending` after a transition. Other customers receive 404.
+
+### [Community](../backend/community.routes.js)
+
+Use the [community fields](../backend/COMMUNITY.md) and an `Idempotency-Key` for post and reply creation. Both return 201. The 16 KiB adapter accepts `city` and `district` as active Arabic governorate and neighborhood names in place of IDs. The city defaults to the viewer's governorate. Publishing requires a neighborhood, a title up to 180 characters and a topic. An omitted body defaults to the title. `category` accepts سكن وإيجارات (housing), صنايعية وفنيين (services) or أفضل مطاعم (restaurants). The last topic is specific to this adapter. Listing accepts `search` for `q`, those location and category filters, الكل for all topics, and `offset`.
+
+Lists return `posts` or `replies` with `next`. Detail returns `post`, `replies` and `next`. Posts carry `upvotes_count`, `replies_count`, `is_upvoted` and the viewer's private `is_bookmarked`. Replies use V008 answers. Each empty POST to upvote or bookmark inverts the caller's state. Do not retry a toggle blindly. Check detail first or use the canonical vote PUT for an explicit state. Votes return `isUpvoted` and `upvotesCount`. Bookmarks return `isBookmarked`. The saved list shows only currently visible posts, newest save first.

@@ -18,7 +18,7 @@ npm.cmd ci --ignore-scripts
 node demo.js
 ```
 
-Keep this terminal running. It applies V001-V019 and starts the API at `http://127.0.0.1:31985`. Create an Android emulator in Android Studio; in another terminal, from the repository root:
+Keep this terminal running. It applies V001-V020 and starts the API at `http://127.0.0.1:31985`. Create an Android emulator in Android Studio; in another terminal, from the repository root:
 
 ```powershell
 cd mobile

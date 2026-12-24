@@ -1,6 +1,4 @@
-import express from 'express'
-import {rateLimit} from 'express-rate-limit'
-import {authenticate,allowRoles,check,one,transaction} from './auth.js'
+import {authenticatedRouter,check,one} from './auth.js'
 import {fields,id,text,locality} from './account.js'
 import {create} from './create.js'
 import {pageOfTwenty} from './pagination.js'
@@ -33,22 +31,26 @@ function common(a,kind){
     (SELECT COUNT(*) FROM ${kind}_votes v JOIN users u USING(user_id)
      WHERE v.${key}=${a}.${key} AND ${active}) votes`
 }
-const postRead=`SELECT ${common('p','post')},p.is_pinned marked,p.title_ar title,p.topic_tag topic,
+const postRead=extended=>`SELECT ${common('p','post')},
+  ${extended?'g.name_ar city,n.name_ar district,b.post_id IS NOT NULL is_bookmarked,':''}
+  p.is_pinned marked,p.title_ar title,p.topic_tag topic,
   n.name_ar neighborhood,(SELECT COUNT(*) FROM community_answers a JOIN users u USING(user_id)
    WHERE a.post_id=p.post_id AND a.status='active' AND ${active}) answers
   FROM community_posts p JOIN users u USING(user_id) ${local}
+  ${extended?'LEFT JOIN community_bookmarks b ON b.post_id=p.post_id AND b.user_id=?':''}
   WHERE p.status='active' AND ${active}`
 function present(item){
+  if('is_bookmarked' in item)item.is_bookmarked=Boolean(Number(item.is_bookmarked))
   for(const key of ['mine','voted','marked'])item[key]=Boolean(Number(item[key]))
   for(const key of ['answers','votes'])if(key in item)item[key]=Number(item[key])
   return item
 }
-async function feed(db,user,{query:q}){
+export async function feed(db,user,{query:q},extended=false){
   await locality(db,id(q.governorateId),q.neighborhoodId??null)
-  let sql=postRead+' AND p.governorate_id=?'
-  const args=[user,user,q.governorateId]
+  let sql=postRead(extended)+' AND p.governorate_id=?'
+  const args=extended?[user,user,user,q.governorateId]:[user,user,q.governorateId]
   if(q.neighborhoodId){sql+=' AND p.neighborhood_id=?';args.push(q.neighborhoodId)}
-  if(q.topic!==undefined){check(topics.includes(q.topic));sql+=' AND p.topic_tag=?';args.push(q.topic)}
+  if(q.topic!==undefined){check(topics.includes(q.topic)||(extended&&q.topic==='restaurants'));sql+=' AND p.topic_tag=?';args.push(q.topic)}
   if(q.q!==undefined){
     const terms=text(q.q,80).replace(/[أإآ]/g,'ا').replace(/[ـًٌٍَُِّْ]/g,'').match(/[\p{L}\p{N}]+/gu)
     check(terms&&terms.length<=6)
@@ -58,18 +60,32 @@ async function feed(db,user,{query:q}){
   data.items.forEach(present)
   return data
 }
-async function thread(db,user,{params,query}){
-  const key=id(params.id)
-  const post=present(found(await one(db,postRead+' AND p.post_id=?',[user,user,key])))
-  const data=await page(db,query,`SELECT ${common('a','answer')},a.is_verified_local_best marked
+export async function bookmarkedPosts(db,user,q){
+  const data=await page(db,q,postRead(true)+`
+    AND b.post_id IS NOT NULL ORDER BY b.created_at DESC,p.post_id DESC`,[user,user,user])
+  data.items.forEach(present)
+  return data
+}
+export async function readPost(db,user,key,extended=false){
+  return present(found(await one(db,postRead(extended)+' AND p.post_id=?',
+    extended?[user,user,user,id(key)]:[user,user,id(key)])))
+}
+const answerRead=`SELECT ${common('a','answer')},a.is_verified_local_best marked
     FROM community_answers a JOIN users u USING(user_id) WHERE a.post_id=? AND a.status='active'
-    AND ${active} ORDER BY a.is_verified_local_best DESC,a.created_at,a.answer_id`,[user,user,key])
+    AND ${active}`
+export async function readReply(db,user,post,key){
+  return present(found(await one(db,answerRead+' AND a.answer_id=?',[user,user,post,key])))
+}
+export async function thread(db,user,{params,query},extended=false){
+  const key=id(params.id)
+  const post=await readPost(db,user,key,extended)
+  const data=await page(db,query,answerRead+` ORDER BY a.is_verified_local_best DESC,a.created_at,a.answer_id`,[user,user,key])
   data.items.forEach(present)
   return {post,...data}
 }
 
 // Always lock the parent before an answer, including votes, reports and best selection.
-async function lockContent(db,kind,key,moderate=false){
+export async function lockContent(db,kind,key,moderate=false){
   check(['post','answer'].includes(kind))
   const post=kind==='post'?id(key):found(await one(db,'SELECT post_id FROM community_answers WHERE answer_id=?',[id(key)])).post_id
   const target=found(await one(db,`SELECT p.user_id,p.status,p.is_pinned marked,p.moderation_revision revision,${stamp('p')}
@@ -82,7 +98,7 @@ async function lockContent(db,kind,key,moderate=false){
   found(answer.status==='active'||moderate)
   return answer
 }
-async function write(db,user,req){
+export async function write(db,user,req,extended=false){
   const b=req.body,key=req.params.id
   if(key){
     fields(b,['body'])
@@ -91,7 +107,7 @@ async function write(db,user,req){
       'INSERT INTO community_answers(post_id,body_ar,user_id) VALUES(?,?,?)',true)
   }
   fields(b,['title','topic','body','governorateId','neighborhoodId'])
-  check(topics.includes(b.topic))
+  check(topics.includes(b.topic)||(extended&&b.topic==='restaurants'))
   await locality(db,id(b.governorateId),id(b.neighborhoodId))
   return create(db,user,req,'post.create',[safe(b.title,180),b.topic,safe(b.body,3000),b.governorateId,b.neighborhoodId],
     'INSERT INTO community_posts(title_ar,topic_tag,body_ar,governorate_id,neighborhood_id,user_id) VALUES(?,?,?,?,?,?)',true)
@@ -107,10 +123,13 @@ async function edit(db,user,{params:{kind,id:key},body:b}){
     [safe(b.body,3000),...(post?[safe(b.title,180)]:[]),key,user])
   return {id:key}
 }
-async function vote(db,user,{params:{kind,id:key},body:b}){
-  fields(b,['voted']);check(typeof b.voted==='boolean')
+export async function lockVote(db,user,kind,key){
   const item=await lockContent(db,kind,key)
   check(item.user_id!==user,403,'forbidden')
+}
+async function vote(db,user,{params:{kind,id:key},body:b}){
+  fields(b,['voted']);check(typeof b.voted==='boolean')
+  await lockVote(db,user,kind,key)
   await db.execute(b.voted?`INSERT INTO ${kind}_votes(user_id,${kind}_id) VALUES(?,?) ON DUPLICATE KEY UPDATE user_id=user_id`:
     `DELETE FROM ${kind}_votes WHERE user_id=? AND ${kind}_id=?`,[user,key])
   return b
@@ -207,22 +226,9 @@ async function moderate(db,user,{params:{kind,id:key},body:b}){
     WHERE ${house?'listing_id':columns[kind]}=?`,[user,text(b.reason,500),key])
   return {revision:b.revision+1}
 }
-export function registerCommunity(app,pool){
-  const api=express.Router()
+export function registerCommunity(app,pool,throttle){
+  const {api,route}=authenticatedRouter(pool,'16kb',throttle)
   app.use('/api/v1/community',api)
-  api.use(rateLimit({windowMs:60000,limit:180,message:{error:{code:'rate_limited'}}}),
-    authenticate(pool),express.json({limit:'16kb',inflate:false}))
-  function route(method,path,keys,fn,admin=false){
-    api[method](path,admin?allowRoles('admin'):allowRoles('user','provider','admin'),async(req,res)=>{
-      check(Object.keys(req.query).every(k=>keys.includes(k)&&typeof req.query[k]==='string'))
-      const user=req.user.user_id
-      res.json(await transaction(pool,async db=>{
-        if(method!=='get')check(await one(db,`SELECT 1 FROM users u WHERE user_id=? AND role=? AND ${active} FOR UPDATE`,
-          [user,req.user.role]),401,'invalid_session')
-        return fn(db,user,req,admin)
-      }))
-    })
-  }
   route('get','/posts',['governorateId','neighborhoodId','topic','q','offset'],feed)
   route('get','/posts/:id',['offset'],thread)
   route('post','/posts',[],write)
@@ -231,7 +237,7 @@ export function registerCommunity(app,pool){
   route('put','/items/:kind/:id/vote',[],vote)
   route('post','/reports',[],report)
   route('get','/reports',['status','offset'],reports)
-  route('get','/queue',['status','offset'],reports,true)
-  route('put','/queue/:id',[],step,true)
-  route('put','/moderate/:kind/:id',[],moderate,true)
+  route('get','/queue',['status','offset'],(db,user,req)=>reports(db,user,req,true),['admin'])
+  route('put','/queue/:id',[],step,['admin'])
+  route('put','/moderate/:kind/:id',[],moderate,['admin'])
 }

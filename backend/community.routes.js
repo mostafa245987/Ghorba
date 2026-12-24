@@ -1,212 +1,103 @@
-import { Router } from "express";
-import { pool } from "./db.js";
-import { requireAuth } from "./auth.js";
+import {authenticatedRouter,check,one} from './auth.js'
+import {fields,id,text} from './account.js'
+import {bookmarkedPosts,feed,lockContent,lockVote,readPost,readReply,thread,write} from './community.js'
 
-const router = Router();
-router.use(requireAuth);
+const categories=new Map([
+  ['سكن وإيجارات','housing'],
+  ['صنايعية وفنيين','services'],
+  ['أفضل مطاعم','restaurants']
+])
+const labels=new Map([...categories].map(([label,key])=>[key,label]))
 
-const allowedCategories = ["سكن وإيجارات", "صنايعية وفنيين", "أفضل مطاعم"];
+function topicOf(input){
+  check(input.category===undefined||input.topic===undefined)
+  if(input.category===undefined)return input.topic
+  check(categories.has(input.category))
+  return categories.get(input.category)
+}
 
-// List posts with optional search/category/location filters.
-router.get("/posts", async (req, res, next) => {
-  try {
-    const { search = "", category, district, city } = req.query;
-    const values = [req.user.id];
-    const conditions = [];
-
-    if (search) {
-      values.push(`%${search}%`);
-      conditions.push(`(p.title ILIKE $${values.length} OR p.body ILIKE $${values.length})`);
-    }
-    if (category && category !== "الكل") {
-      values.push(category);
-      conditions.push(`p.category = $${values.length}`);
-    }
-    if (district) {
-      values.push(district);
-      conditions.push(`p.district = $${values.length}`);
-    }
-    if (city) {
-      values.push(city);
-      conditions.push(`p.city = $${values.length}`);
-    }
-
-    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-
-    const result = await pool.query(
-      `SELECT p.*,
-        (SELECT COUNT(*)::int FROM community_votes v WHERE v.post_id = p.id) AS upvotes_count,
-        (SELECT COUNT(*)::int FROM community_replies r WHERE r.post_id = p.id) AS replies_count,
-        EXISTS(SELECT 1 FROM community_votes v WHERE v.post_id = p.id AND v.user_id = $1) AS is_upvoted,
-        EXISTS(SELECT 1 FROM community_bookmarks b WHERE b.post_id = p.id AND b.user_id = $1) AS is_bookmarked
-       FROM community_posts p
-       ${where}
-       ORDER BY p.created_at DESC`,
-      values
-    );
-
-    res.json({ posts: result.rows });
-  } catch (error) {
-    next(error);
+async function location(db,input,viewer){
+  check(input.city===undefined||input.governorateId===undefined)
+  check(input.district===undefined||input.neighborhoodId===undefined)
+  let {governorateId,neighborhoodId}=input
+  if(governorateId===undefined){
+    const gov=await one(db,'SELECT governorate_id FROM governorates WHERE name_ar=? AND is_active=1',
+      [input.city===undefined?viewer.governorate:text(input.city,100)])
+    check(gov,400,'invalid_location')
+    governorateId=gov.governorate_id
   }
-});
-
-// Create a community question/post.
-router.post("/posts", async (req, res, next) => {
-  try {
-    const { category, title, body, district, city } = req.body;
-
-    if (!allowedCategories.includes(category)) {
-      return res.status(400).json({ message: "Invalid category" });
-    }
-    if (!title?.trim()) {
-      return res.status(400).json({ message: "Title is required" });
-    }
-    if (title.length > 200) {
-      return res.status(400).json({ message: "Title must be 200 characters or fewer" });
-    }
-
-    const result = await pool.query(
-      `INSERT INTO community_posts (user_id, category, title, body, district, city)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [req.user.id, category, title.trim(), (body || title).trim(), district || null, city || null]
-    );
-
-    res.status(201).json({ message: "Post published", post: result.rows[0] });
-  } catch (error) {
-    next(error);
+  if(input.district!==undefined){
+    const district=await one(db,`SELECT neighborhood_id FROM neighborhoods
+      WHERE governorate_id=? AND name_ar=? AND is_active=1`,[id(governorateId),text(input.district,120)])
+    check(district,400,'invalid_location')
+    neighborhoodId=district.neighborhood_id
   }
-});
+  return {governorateId,neighborhoodId}
+}
 
-// Get one post and its replies.
-router.get("/posts/:id", async (req, res, next) => {
-  try {
-    const post = await pool.query(
-      `SELECT p.*,
-        (SELECT COUNT(*)::int FROM community_votes v WHERE v.post_id = p.id) AS upvotes_count,
-        (SELECT COUNT(*)::int FROM community_replies r WHERE r.post_id = p.id) AS replies_count,
-        EXISTS(SELECT 1 FROM community_votes v WHERE v.post_id = p.id AND v.user_id = $2) AS is_upvoted,
-        EXISTS(SELECT 1 FROM community_bookmarks b WHERE b.post_id = p.id AND b.user_id = $2) AS is_bookmarked
-       FROM community_posts p WHERE p.id = $1`,
-      [req.params.id, req.user.id]
-    );
+function card(post){
+  return {...post,category:labels.get(post.topic)??post.topic,upvotes_count:post.votes,
+    replies_count:post.answers,is_upvoted:post.voted}
+}
 
-    if (!post.rowCount) return res.status(404).json({ message: "Post not found" });
+async function list(db,user,req){
+  const q=req.query
+  check(q.search===undefined||q.q===undefined)
+  const query={...await location(db,q,req.user),offset:q.offset,q:q.search||q.q,
+    topic:q.category==='الكل'?q.topic:topicOf(q)}
+  const {items,next}=await feed(db,user,{query},true)
+  return {posts:items.map(card),next}
+}
 
-    const replies = await pool.query(
-      "SELECT * FROM community_replies WHERE post_id = $1 ORDER BY created_at ASC",
-      [req.params.id]
-    );
+async function publish(db,user,req){
+  const b=req.body
+  fields(b,['title','body','category','topic','city','district','governorateId','neighborhoodId'])
+  const body={...await location(db,b,req.user),title:b.title,body:b.body??b.title,topic:topicOf(b)}
+  const result=await write(db,user,{body,params:req.params,get:name=>req.get(name)},true)
+  await lockContent(db,'post',result.id)
+  return {message:'Post published',post:card(await readPost(db,user,result.id,true))}
+}
 
-    res.json({ post: post.rows[0], replies: replies.rows });
-  } catch (error) {
-    next(error);
+async function discussion(db,user,req){
+  const {post,items,next}=await thread(db,user,req,true)
+  return {post:card(post),replies:items,next}
+}
+
+async function reply(db,user,req){
+  const result=await write(db,user,req)
+  return {reply:await readReply(db,user,req.params.id,result.id)}
+}
+
+function toggle(bookmark){
+  const table=bookmark?'community_bookmarks':'post_votes'
+  return async(db,user,{params,body})=>{
+    check(body===undefined||(body&&!Array.isArray(body)&&!Object.keys(body).length))
+    const key=id(params.id)
+    if(bookmark)await lockContent(db,'post',key)
+    else await lockVote(db,user,'post',key)
+    const [removed]=await db.execute(`DELETE FROM ${table} WHERE user_id=? AND post_id=?`,[user,key])
+    const added=removed.affectedRows===0
+    if(added)await db.execute(`INSERT INTO ${table}(user_id,post_id) VALUES(?,?)`,[user,key])
+    if(bookmark)return {isBookmarked:added}
+    return {isUpvoted:added,upvotesCount:(await readPost(db,user,key)).votes}
   }
-});
+}
 
-// Toggle current user's upvote.
-router.post("/posts/:id/upvote", async (req, res, next) => {
-  try {
-    const post = await pool.query("SELECT id FROM community_posts WHERE id = $1", [req.params.id]);
-    if (!post.rowCount) return res.status(404).json({ message: "Post not found" });
-
-    const existing = await pool.query(
-      "DELETE FROM community_votes WHERE user_id = $1 AND post_id = $2 RETURNING post_id",
-      [req.user.id, req.params.id]
-    );
-
-    let isUpvoted = false;
-    if (!existing.rowCount) {
-      await pool.query(
-        "INSERT INTO community_votes (user_id, post_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-        [req.user.id, req.params.id]
-      );
-      isUpvoted = true;
-    }
-
-    const count = await pool.query(
-      "SELECT COUNT(*)::int AS count FROM community_votes WHERE post_id = $1",
-      [req.params.id]
-    );
-
-    res.json({ isUpvoted, upvotesCount: count.rows[0].count });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Get replies for a post.
-router.get("/posts/:id/replies", async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      "SELECT * FROM community_replies WHERE post_id = $1 ORDER BY created_at ASC",
-      [req.params.id]
-    );
-    res.json({ replies: result.rows });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Add a reply.
-router.post("/posts/:id/replies", async (req, res, next) => {
-  try {
-    const body = req.body.body?.trim();
-    if (!body) return res.status(400).json({ message: "Reply body is required" });
-
-    const post = await pool.query("SELECT id FROM community_posts WHERE id = $1", [req.params.id]);
-    if (!post.rowCount) return res.status(404).json({ message: "Post not found" });
-
-    const result = await pool.query(
-      "INSERT INTO community_replies (post_id, user_id, body) VALUES ($1,$2,$3) RETURNING *",
-      [req.params.id, req.user.id, body]
-    );
-
-    res.status(201).json({ reply: result.rows[0] });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// List the signed-in user's bookmarked posts.
-router.get("/bookmarks", async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      `SELECT p.* FROM community_posts p
-       JOIN community_bookmarks b ON b.post_id = p.id
-       WHERE b.user_id = $1 ORDER BY b.created_at DESC`,
-      [req.user.id]
-    );
-    res.json({ posts: result.rows });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Toggle bookmark.
-router.post("/posts/:id/bookmark", async (req, res, next) => {
-  try {
-    const post = await pool.query("SELECT id FROM community_posts WHERE id = $1", [req.params.id]);
-    if (!post.rowCount) return res.status(404).json({ message: "Post not found" });
-
-    const existing = await pool.query(
-      "DELETE FROM community_bookmarks WHERE user_id = $1 AND post_id = $2 RETURNING post_id",
-      [req.user.id, req.params.id]
-    );
-
-    let isBookmarked = false;
-    if (!existing.rowCount) {
-      await pool.query(
-        "INSERT INTO community_bookmarks (user_id, post_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-        [req.user.id, req.params.id]
-      );
-      isBookmarked = true;
-    }
-
-    res.json({ isBookmarked });
-  } catch (error) {
-    next(error);
-  }
-});
-
-export default router;
+export function createCommunityRouter(pool,throttle){
+  const {api,route}=authenticatedRouter(pool,'16kb',throttle)
+  route('get','/posts',['search','category','district','city','governorateId','neighborhoodId','topic','q','offset'],list)
+  route('post','/posts',[],publish,undefined,201)
+  route('get','/posts/:id',['offset'],discussion)
+  route('get','/posts/:id/replies',['offset'],async(db,user,req)=>{
+    const {replies,next}=await discussion(db,user,req)
+    return {replies,next}
+  })
+  route('post','/posts/:id/replies',[],reply,undefined,201)
+  route('post','/posts/:id/upvote',[],toggle(false))
+  route('post','/posts/:id/bookmark',[],toggle(true))
+  route('get','/bookmarks',['offset'],async(db,user,req)=>{
+    const {items,next}=await bookmarkedPosts(db,user,req.query)
+    return {posts:items.map(card),next}
+  })
+  return api
+}

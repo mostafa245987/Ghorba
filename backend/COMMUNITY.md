@@ -1,6 +1,6 @@
 # Community and safety • FR-07, FR-08 and FR-15
 
-Use the [local setup](DIRECTORY.md) with V018 applied. The disposable demo seeds accounts and locations, never reviews or emergency contacts. **Development terminal OTP only. No SMS.** Use Android Emulator and `flutter run -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985`. The no-define prototype is separate.
+Use the [local setup](DIRECTORY.md) with V020 applied. See the [community adapters](../docs/endpoints.md#community) for private bookmarks and toggle requests. The disposable demo seeds accounts and locations, never reviews or emergency contacts. **Development terminal OTP only. No SMS.** Use Android Emulator and `flutter run -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985`. The no-define prototype is separate.
 
 Use the community tab المجتمع. Synthetic resident 01000000023 asks a question. Peer 01000000025 opens the discussion, votes, replies and can report the question. Admin 01000000022 opens مراجعة البلاغات, begins review, checks the actual target and records any moderation and final decision separately. Restart the reporter's app while the demo server stays running. Check السلامة وبلاغاتي and the public feed. A report is not an emergency service. The safety page directs urgent cases to official channels without listing unverified numbers.
 

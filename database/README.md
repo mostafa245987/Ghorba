@@ -1,8 +1,10 @@
-## V019 · Egyptian governorates
+## V020 · Private community bookmarks
+
+The API now requires V020. Apply all migrations in order using the command below. V020 adds [community_bookmarks](migrations/V020.sql) with one row per user and post. An index supports the most recent saves per user. V001–V019 retain their original checksums. The ERD predates V020. See the [physical dictionary](docs/DICTIONARY.md) for the new table.
 
 ## Folder layout
 
-- **migrations/** — V001–V019, in application order; original SQL bytes and checksums are preserved.
+- **migrations/** — V001–V020, in application order; original SQL bytes and checksums are preserved.
 - **tests/** — synthetic SQL tests, benchmark, catalog and concurrency probes.
 - **scripts/** — isolated offline and catalog capture helpers.
 - **docs/** — physical data dictionary and historical phase reports.
@@ -13,11 +15,13 @@
 All shell commands in the phase notes use the database directory as their working directory. The original phase counts are historical; this folder layout does not change SQL behavior.
 
 
-Run `bash database/emit.sh apply` from the repository root, piping to one authorized MySQL 8 connection as described in [backend setup](../backend/README.md). Both the normal runner and the disposable demo apply V019. Restart the demo for a new disposable database. V019 adds data only. It inserts missing Arabic names in one transaction, preserving existing IDs, points, activation flags and foreign keys. A fresh database has 27 active rows. The API sorts governorates by name. Existing custom rows and spelling variants are never deleted or renamed. The API returns active names sorted by name. Use returned IDs, not list positions.
+## V019 · Egyptian governorates
+
+Run `bash database/emit.sh apply` from the repository root, piping to one authorized MySQL 8 connection as described in [backend setup](../backend/README.md). Both the normal runner and the disposable demo apply through V020. Restart the demo for a new disposable database. V019 adds data only. It inserts missing Arabic names in one transaction, preserving existing IDs, points, activation flags and foreign keys. A fresh database has 27 active rows. The API sorts governorates by name. Existing custom rows and spelling variants are never deleted or renamed. The API returns active names sorted by name. Use returned IDs, not list positions.
 
 The [Egyptian State Information Service](https://sis.gov.eg/en/egypt/basic-information) reports 27 governorates and [enumerates them in the election timetable](https://sis.gov.eg/en/media-center/news/egypt-announces-timetable-of-2025-parliamentary-elections/). Coordinates come from [GeoNames Egypt](https://download.geonames.org/export/dump/EG.zip), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The migration records the GeoNames ID and city name for each PPLC/PPLA record. Coordinates are approximate administrative-capital anchors for initial map positioning, not polygon centroids, addresses or verified neighborhoods. WKT uses longitude then latitude with explicit axis order and SRID 4326. No businesses or districts are seeded by this migration. Empty districts and listings are expected outside existing fixtures.
 
-Previous extension: [V018 review reporting and ERD](docs/V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018 and V019. The editable ERD and physical dictionary include V018; V019 is reference data only.
+Previous extension: [V018 review reporting and ERD](docs/V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018, V019 and V020.
 
 # Ghorba | Database implementation log • Phases 0–7
 

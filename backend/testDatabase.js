@@ -24,14 +24,15 @@ export async function withDatabase(run) {
     for(let i=0;;i++){
       try {await pool.query('SELECT 1');break} catch(e){if(i>100||proc.exitCode!==null)throw e;await delay(200)}
     }
-    let sql=''
-    for(let i=1;i<=19;i++){
+    let sql='',latest=''
+    for(let i=1;i<=20;i++){
       const data=readFileSync('../database/migrations/V'+String(i).padStart(3,'0')+'.sql')
-      sql+="SET @migration_sha=UNHEX('"+createHash('sha256').update(data).digest('hex')+"');\n"+data+'\n'
+      const migration="SET @migration_sha=UNHEX('"+createHash('sha256').update(data).digest('hex')+"');\n"+data+'\n'
+      sql+=migration
+      if(i>=19)latest+=migration
     }
     const apply=input=>execFileSync(join(bin,'mysql'),['--no-defaults','-h127.0.0.1','-P'+port,'-uroot','--default-character-set=utf8mb4','auth_test'],
       {env:{...process.env,MYSQL_PWD:password},input})
-    const latest=sql.slice(sql.lastIndexOf('SET @migration_sha=UNHEX('))
     apply(sql+latest)
     const config={DB_PORT:String(port),DB_USER:'root',DB_PASSWORD:password,
       DB_NAME:'auth_test',DB_PUBLIC_KEY:join(dir,'data','public_key.pem')}
