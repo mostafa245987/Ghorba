@@ -237,19 +237,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               alignment: WrapAlignment.spaceBetween,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.gold,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.md,
-                                    ),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
                                   ),
-                                  child: const Icon(
-                                    Icons.location_on_outlined,
-                                    color: AppColors.navyDark,
-                                    size: 24,
+                                  child: Image.asset(
+                                    'assets/branding/ghorba_logo.png',
+                                    width: 42,
+                                    height: 42,
+                                    fit: BoxFit.cover,
+                                    excludeFromSemantics: true,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
