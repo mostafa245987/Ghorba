@@ -50,7 +50,13 @@ void main() {
           if (request.method == 'GET') {
             if (request.url.path.endsWith('governorates')) {
               return http.Response.bytes(
-                utf8.encode('{"items":[{"id":"1","name":"القاهرة"}]}'),
+                utf8.encode(jsonEncode({
+                  'items': [
+                    for (var i = 1; i < 27; i++)
+                      {'id': '$i', 'name': 'اختبار $i'},
+                    {'id': '901', 'name': 'أسوان'},
+                  ],
+                })),
                 200,
               );
             }
@@ -67,7 +73,7 @@ void main() {
           if (request.url.path == '/auth/request') {
             expect(body['phone'], '01000000001');
             expect(body['name'], register ? 'Demo' : '');
-            expect(body['governorate'], register ? 'القاهرة' : '');
+            expect(body['governorate'], register ? 'أسوان' : '');
             return http.Response('{"challenge":"fixture"}', 202);
           }
           expect(body['challenge'], 'fixture');
@@ -92,7 +98,7 @@ void main() {
         if (register) {
           await tester.enterText(find.byType(TextField).first, 'Demo');
           await tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
-          await tap(find.byType(ListTile).first);
+          await tap(find.text('أسوان'));
         } else {
           await tap(
             find.byWidgetPredicate(

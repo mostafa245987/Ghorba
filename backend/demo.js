@@ -13,6 +13,14 @@ await withDatabase(async (pool, config) => {
   await seedDirectory(pool)
   await seedLiving(pool)
   await seedBooking(pool)
+  // Only the disposable sample uses synthetic offsets around the V019 Cairo anchor.
+  // Keep nearby markers in the initial 5 km viewport without changing real data.
+  await pool.query(`UPDATE service_providers p JOIN governorates g USING(governorate_id)
+    SET p.location=g.center WHERE g.name_ar='القاهرة'`)
+  await pool.query(`UPDATE places p JOIN governorates g USING(governorate_id)
+    SET p.location=ST_GeomFromText(CONCAT('POINT(',ST_Longitude(g.center)+0.001,' ',
+      ST_Latitude(g.center)+0.002,')'),4326,'axis-order=long-lat')
+    WHERE g.name_ar='القاهرة' AND ROUND(ST_Latitude(p.location),5)=30.002`)
   const server = spawn(process.execPath, ['server.js'], {
     windowsHide: true,
     stdio: 'inherit',

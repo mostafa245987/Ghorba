@@ -81,6 +81,7 @@ void main() {
     WidgetTester tester,
     Widget child, {
     void Function(http.Request request)? onWrite,
+    void Function(Uri uri)? onRead,
   }) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
@@ -95,6 +96,7 @@ void main() {
         if (onWrite != null) onWrite(r);
         return ok({'saved': true});
       }
+      onRead?.call(r.url);
       final path = r.url.path;
       if (path == '/api/v1/me') {
         return ok({
@@ -110,6 +112,9 @@ void main() {
         return ok({
           'items': [
             {'id': '1', 'name': 'القاهرة', 'lat': 30, 'lon': 31},
+            for (var i = 2; i < 27; i++)
+              {'id': '$i', 'name': 'اختبار $i', 'lat': 30, 'lon': 31},
+            {'id': '901', 'name': 'أسوان', 'lat': 24, 'lon': 33},
           ],
         });
       }
@@ -315,4 +320,28 @@ void main() {
     expect(find.textContaining('9284'), findsNothing);
     expect(tester.takeException(), isNull);
   }, skip: !AuthApi.enabled);
+
+  testWidgets(
+    'compact RTL Home scrolls 27 live choices and sends the last database ID',
+    (tester) async {
+      final reads = <Uri>[];
+      await pumpLive(
+        tester,
+        HomeScreen(onSwitchTab: (_) {}, onOpenExploreCategory: (_) {}),
+        onRead: reads.add,
+      );
+      await tester.tap(find.textContaining('القاهرة —'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ListTile), findsNWidgets(27));
+      final last = find.text('أسوان');
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(reads.last.queryParameters['governorateId'], '901');
+      expect(find.textContaining('أسوان —'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !AuthApi.enabled,
+  );
 }

@@ -28,7 +28,7 @@ test('living and moderation pagination respect the last valid offset',()=>{
 })
 
 test('isolated MySQL 8',async t=>{
-  await withDatabase(async (pool,config)=>{
+  await withDatabase(async (pool,config,replay)=>{
     let server
     try {
       const codes=new Map()
@@ -158,6 +158,13 @@ test('isolated MySQL 8',async t=>{
         assert.equal((await fetch(api+'/governorates?q=Test')).status,200)
       })
       await accountTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,input)
+      await t.test('V019 replay preserves IDs, active flags, geometry and user references',async()=>{
+        const snapshot=async()=>(await pool.query(`SELECT governorate_id,name_ar,is_active,ST_AsText(center) pointText,user_id
+          FROM governorates LEFT JOIN users USING(governorate_id) ORDER BY governorate_id,user_id`))[0]
+        const before=await snapshot()
+        replay()
+        assert.deepEqual(await snapshot(),before)
+      })
       const actors=await directoryTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,input)
       const peer=await livingTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,actors)
       await communityTests(t,pool,'http://127.0.0.1:'+server.address().port,actors,peer)

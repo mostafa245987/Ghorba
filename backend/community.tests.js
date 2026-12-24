@@ -99,7 +99,7 @@ export async function communityTests(t,pool,base,{user,admin},peer){
   })
   await t.test('V018 exact review FK, provider correspondence and target immutability',async()=>{
     const [[{total}]]=await pool.query('SELECT COUNT(*) total FROM schema_migrations WHERE applied_at IS NOT NULL')
-    assert.equal(Number(total),18)
+    assert.equal(Number(total),19)
     // Complete the isolated booking following the V012 test fixture. No demo reviews.
     const [[{booking_id:key}]]=await pool.query("SELECT booking_id FROM service_bookings WHERE booking_code='TEST'")
     await pool.execute("UPDATE service_bookings SET status='confirmed',changed_by_user_id=101 WHERE booking_id=?",[key])

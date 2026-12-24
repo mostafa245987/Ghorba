@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict'
 
 export async function accountTests(t,pool,base,request,call,input) {
-  await pool.query("INSERT INTO governorates(name_ar,center,is_active) VALUES ('Giza',ST_GeomFromText('POINT(30 31)',4326),1)")
-  await pool.query("INSERT INTO governorates(name_ar,center,is_active) VALUES ('Offline',ST_GeomFromText('POINT(30 31)',4326),0)")
+  const [catalog]=await pool.query('SELECT governorate_id id,name_ar name,ST_SRID(center) srid,ST_Latitude(center) lat,ST_Longitude(center) lon,is_active active FROM governorates ORDER BY governorate_id')
+  const aswan=catalog.find(x=>x.name==='أسوان')
+  await t.test('V019 fresh and replay load 27 unique Egyptian capital points',()=>{
+    assert.equal(catalog.length,27)
+    assert.equal(new Set(catalog.map(x=>x.name)).size,27)
+    assert.equal(catalog[0].name,'القاهرة')
+    assert(catalog.every(x=>Number(x.active)===1&&Number(x.srid)===4326&&x.lat>22&&x.lat<32&&x.lon>25&&x.lon<35))
+    assert(Math.abs(aswan.lat-24.09082)<1e-7&&Math.abs(aswan.lon-32.89942)<1e-7)
+  })
+  const [inactive]=await pool.query("INSERT INTO governorates(name_ar,center,is_active) VALUES ('Offline',ST_GeomFromText('POINT(30 31)',4326),0)")
   await pool.query(`INSERT INTO neighborhoods(governorate_id,name_ar,center,is_active) VALUES
    (1,'Test',ST_GeomFromText('POINT(30 31)',4326),1),
    (1,'Disabled',ST_GeomFromText('POINT(30 31)',4326),0),
    (2,'Other',ST_GeomFromText('POINT(30 31)',4326),1)`)
   async function login(phone) {
-    return call('verify',await request({...input,phone}))
+    return call('verify',await request({...input,phone,governorate:phone.endsWith("7")?"أسوان":input.governorate}))
   }
   const a=await login('01000000006'), b=await login('01000000007')
   const addr='/me/addresses'
@@ -26,9 +34,15 @@ export async function accountTests(t,pool,base,request,call,input) {
   const list=async()=> (await api('GET',addr,200)).items
   await t.test('public active localities and bounded preflight',async()=>{
     const result=await fetch(base+'/api/v1/governorates')
-    assert.equal((await result.json()).items.length,2)
+    const items=(await result.json()).items
+    assert.equal(items.length,27)
+    for(const g of catalog)assert(items.some(x=>x.name===g.name&&x.id===String(g.id)))
+    const registered=await api('GET','/me',200,null,null,b.accessToken)
+    assert.equal(registered.governorateId,String(aswan.id))
+    assert.equal((await api('GET','/governorates/'+aswan.id+'/neighborhoods',200)).items.length,0)
+    await api('PATCH','/me',200,{governorateId:'1'},null,b.accessToken)
     assert.equal((await api('GET','/governorates/1/neighborhoods',200)).items.length,1)
-    await api('GET','/governorates/3/neighborhoods',400)
+    await api('GET','/governorates/'+inactive.insertId+'/neighborhoods',400)
     const r=await fetch(base+'/api/v1/me',{method:'OPTIONS',headers:{Origin:'http://localhost:7357'}})
     assert.equal(r.status,204)
     assert.match(r.headers.get('access-control-allow-methods'),/PATCH/)
@@ -41,7 +55,7 @@ export async function accountTests(t,pool,base,request,call,input) {
       headers:{Authorization:'Bearer '+a.accessToken}})
     assert.equal(unsupported.status,415)
     for(const patch of [{role:'admin'},{phone:'x'},{userId:'1'},{fullName:'   '},
-      {email:'invalid'},{governorateId:'3'},{neighborhoodId:'2'},{neighborhoodId:'3'}])
+      {email:'invalid'},{governorateId:String(inactive.insertId)},{neighborhoodId:'2'},{neighborhoodId:'3'}])
       await api('PATCH','/me',400,patch)
     await api('PATCH','/me',413,{fullName:'x'.repeat(9000)})
     for(const change of [{latitude:123},{userId:'1'},{neighborhoodId:'3'},{neighborhoodId:'2'}])

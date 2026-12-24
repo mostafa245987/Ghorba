@@ -30,7 +30,7 @@ case "${1:-apply}" in
     emit migrations/V00[1-4].sql
     emit migrations/V002.sql | sed "s/^SET @migration_sha=UNHEX.*/SET @migration_sha=REPEAT('x',32);/"
     ;;
-  apply) emit migrations/V00[1-9].sql migrations/V01[0-8].sql ;;
+  apply) emit migrations/V00[1-9].sql migrations/V01[0-9].sql ;;
   check|phase2|phase3|phase4|phase5|phase6)
     foundation
     emit migrations/V00[5-7].sql
@@ -70,6 +70,8 @@ case "${1:-apply}" in
       cat tests-phase7.sql
       emit migrations/V018.sql
       emit migrations/V018.sql
+      emit migrations/V019.sql
+      emit migrations/V019.sql
     fi ;;
   *) exit 2 ;;
 esac

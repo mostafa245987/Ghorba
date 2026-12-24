@@ -1,4 +1,10 @@
-Current extension: [V018 review reporting and ERD](V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018.
+## V019 · Egyptian governorates
+
+Run `bash database/emit.sh apply` from the repository root, piping to one authorized MySQL 8 connection as described in [backend setup](../backend/README.md). Both the normal runner and the disposable demo apply V019. Restart the demo for a new disposable database. V019 adds data only. It inserts missing Arabic names in one transaction, preserving existing IDs, points, activation flags and foreign keys. A fresh database has 27 active rows with Cairo first. Existing custom rows and spelling variants are never deleted or renamed. The API returns active names sorted by name. Use returned IDs, not list positions.
+
+The [Egyptian State Information Service](https://sis.gov.eg/en/egypt/basic-information) reports 27 governorates and [enumerates them in the election timetable](https://sis.gov.eg/en/media-center/news/egypt-announces-timetable-of-2025-parliamentary-elections/). Coordinates come from [GeoNames Egypt](https://download.geonames.org/export/dump/EG.zip), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The migration records the GeoNames ID and city name for each PPLC/PPLA record. Coordinates are approximate administrative-capital anchors for initial map positioning, not polygon centroids, addresses or verified neighborhoods. WKT uses longitude then latitude with explicit axis order and SRID 4326. No businesses or districts are seeded by this migration. Empty districts and listings are expected outside existing fixtures.
+
+Previous extension: [V018 review reporting and ERD](V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018.
 
 # Ghorba | Database implementation log • Phases 0–7
 

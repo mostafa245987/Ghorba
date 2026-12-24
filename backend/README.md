@@ -8,7 +8,7 @@ Use synthetic data and a disposable local MySQL database. The server binds to lo
 
 Use the [account API reference](../docs/account-api.md) and [OpenAPI definition](../docs/account.openapi.json). The canonical server is backend/server.js. Alternative/legacy servers (the root src server and the old standalone bookings.routes.js/community.routes.js/db.js files, where present) are not part of this flow. Booking, tracking and simulated payments are documented in [BOOKING.md](BOOKING.md); community and safety in [COMMUNITY.md](COMMUNITY.md).
 
-From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V018, adds synthetic Cairo/Maadi fixtures plus a synthetic approved provider with services, slots and resident addresses, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
+From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V019, adds synthetic Cairo/Maadi fixtures plus a synthetic approved provider with services, slots and resident addresses, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
 
 From mobile on Windows run `./tool/prepare-android.ps1` to resolve dependencies and check native plugin registration, then `flutter run -d <emulator-id> -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985`. Chrome can use `http://127.0.0.1:31985` with localhost port 7357. Android debug uses a separate .dev app ID and a local-only cleartext allowlist. Release disables cleartext. No production delivery or real SMS is configured.
 
@@ -37,14 +37,7 @@ set -o pipefail
 bash database/emit.sh apply | mysql --default-character-set=utf8mb4 -h127.0.0.1 -u "$MIGRATION_USER" -p ghorba_dev
 ```
 
-The emitter supplies the file checksums. Keep database files byte-identical. Do not run the database test SQL against shared data. V002 needs a location catalog. For a disposable demo database only, insert a synthetic location with dummy geometry
-
-```sql
-INSERT INTO governorates(name_ar,center)
-VALUES ('القاهرة',ST_GeomFromText('POINT(0 0)',4326));
-```
-
-Select Cairo in the app for this fixture. Other choices require matching active Arabic names. Mansoura maps to Dakahlia. Only governorate is persisted.
+The emitter supplies the file checksums. Keep database files byte-identical. Do not run the database test SQL against shared data. [V019](../database/README.md) seeds the 27 governorates. Select any active governorate for registration. The disposable demo has neighborhood fixtures in Cairo only.
 
 Copy backend/.env.example to backend/.env. Use a unique local account with SELECT on governorates and neighborhoods, SELECT, INSERT and UPDATE on users and the three auth tables, SELECT and INSERT on idempotency_requests, and SELECT, INSERT, UPDATE and DELETE on user_addresses. Set DB_NAME, DB_USER, DB_PASSWORD and DB_PORT. Set DB_PUBLIC_KEY to the trusted absolute path of this local MySQL instance's public_key.pem using forward slashes. Keep the private key on the database server. Generate OTP_KEY locally with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and keep it private. Changing it invalidates pending codes. Run `npm.cmd start` inside backend. The first output line is the port.
 

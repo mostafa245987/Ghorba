@@ -75,7 +75,8 @@ export async function directoryTests(t,pool,base,request,call){
   })
   await t.test('higher relevance wins across pages and centers expose latitude first',async()=>{
     const {items}=await api(user,'/centers')
-    assert.deepEqual([items[0].lat,items[0].lon],[30,31])
+    const cairo=items.find(x=>x.name==='القاهرة')
+    assert.deepEqual([cairo.lat,cairo.lon],[30.06263,31.24967])
     await pool.query("UPDATE places SET address_ar='اختبار' WHERE place_id=1")
     await pool.query("UPDATE places SET address_ar='اختبار اختبار اختبار' WHERE place_id=2")
     // Keep IDF nonzero in a tiny corpus. The third place is outside the nearby radius.
