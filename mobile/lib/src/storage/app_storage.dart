@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+
 import 'mock_data.dart';
 
 /// In-memory application state store (no backend / API connections).
 /// Mirrors `src/storage/meals.ts`.
 class AppStorage extends ChangeNotifier {
-  AppStorage() {
+  AppStorage({bool live = false}) {
+    if (live) {
+      _communityPosts = [];
+      userName = selectedGovernorate = phoneNumber = '';
+      _savedIds.clear();
+      return;
+    }
     for (final task in MockData.firstWeekChecklist) {
       _checklistDone[task.id] = task.initialDone;
     }
@@ -16,6 +23,7 @@ class AppStorage extends ChangeNotifier {
   String userName = 'أحمد عبد الرحمن';
   String selectedGovernorate = MockData.governorates.first;
   String phoneNumber = '010 1234 5678';
+  String userEmail = '';
 
   // Saved / Bookmarks
   final Set<String> _savedIds = {'el_ezaby'};
@@ -33,11 +41,13 @@ class AppStorage extends ChangeNotifier {
   String selectedDaySlot = 'اليوم (مساءً)';
   String selectedTimeSlot = '6:00 م - 8:00 م';
   String addressTitle = 'سكن المعادي الرئيسي';
-  String addressDetails = 'المعادي - شارع 10 متفرع من شارع 9، عمارة 14، الدور الثالث، شقة 5.';
+  String addressDetails =
+      'المعادي - شارع 10 متفرع من شارع 9، عمارة 14، الدور الثالث، شقة 5.';
   String addressNote = 'بجوار صيدلية العزبي - الرنان مكتوب عليه: د. مروان';
 
   // Tracking State
-  int trackingStepIndex = 1; // 0: confirmed, 1: on the way, 2: inspection, 3: done
+  int trackingStepIndex =
+      1; // 0: confirmed, 1: on the way, 2: inspection, 3: done
   final List<String> chatMessages = [
     'أنا في أول شارع 10 داخل المعادي، 5 دقائق وأكون قدام العمارة.',
   ];
@@ -99,7 +109,12 @@ class AppStorage extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateUserInfo({String? name, String? governorate, String? phone}) {
+  void updateUserInfo({
+    String? name,
+    String? governorate,
+    String? phone,
+    String? email,
+  }) {
     if (name != null && name.trim().isNotEmpty) {
       userName = name.trim();
     }
@@ -108,6 +123,9 @@ class AppStorage extends ChangeNotifier {
     }
     if (phone != null && phone.trim().isNotEmpty) {
       phoneNumber = phone.trim();
+    }
+    if (email != null && email.trim().isNotEmpty) {
+      userEmail = email.trim().toLowerCase();
     }
     notifyListeners();
   }
@@ -280,8 +298,8 @@ class AppStorageScope extends InheritedNotifier<AppStorage> {
   }
 
   static AppStorage read(BuildContext context) {
-    final element =
-        context.getElementForInheritedWidgetOfExactType<AppStorageScope>();
+    final element = context
+        .getElementForInheritedWidgetOfExactType<AppStorageScope>();
     final scope = element?.widget as AppStorageScope?;
     assert(scope != null, 'AppStorageScope not found in widget tree');
     return scope!.notifier!;

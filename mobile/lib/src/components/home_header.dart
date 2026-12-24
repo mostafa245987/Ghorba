@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
+
 import '../styles/global.dart';
 import 'app_top_bar.dart';
 
 /// Dark navy hero header for the Home screen.
 /// Mirrors `src/components/HomeHeader.tsx`.
-class HomeHeader extends StatelessWidget {
+class HomeHeader extends StatefulWidget {
   final String userName;
   final String city;
   final String district;
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
+  final ValueChanged<String>? onSearchSubmitted;
   final VoidCallback onLocationTap;
   final VoidCallback onNotificationTap;
   final VoidCallback onProfileTap;
@@ -22,6 +24,7 @@ class HomeHeader extends StatelessWidget {
     required this.district,
     required this.searchQuery,
     required this.onSearchChanged,
+    this.onSearchSubmitted,
     required this.onLocationTap,
     required this.onNotificationTap,
     required this.onProfileTap,
@@ -29,7 +32,47 @@ class HomeHeader extends StatelessWidget {
   });
 
   @override
+  State<HomeHeader> createState() => _HomeHeaderState();
+}
+
+class _HomeHeaderState extends State<HomeHeader> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(text: widget.searchQuery);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != _searchController.text) {
+      _searchController.value = TextEditingValue(
+        text: widget.searchQuery,
+        selection: TextSelection.collapsed(offset: widget.searchQuery.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final userName = widget.userName;
+    final city = widget.city;
+    final district = widget.district;
+    final searchQuery = widget.searchQuery;
+    final onSearchChanged = widget.onSearchChanged;
+    final onSearchSubmitted = widget.onSearchSubmitted;
+    final onLocationTap = widget.onLocationTap;
+    final onNotificationTap = widget.onNotificationTap;
+    final onProfileTap = widget.onProfileTap;
+    final onFilterTap = widget.onFilterTap;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.navy,
@@ -45,7 +88,7 @@ class HomeHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Top Brand Row
-                Row(
+                AdaptiveLine(
                   children: [
                     Container(
                       width: 28,
@@ -113,7 +156,7 @@ class HomeHeader extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 // Location Selector Row + Active Badge
-                Row(
+                AdaptiveLine(
                   children: [
                     InkWell(
                       onTap: onLocationTap,
@@ -139,12 +182,16 @@ class HomeHeader extends StatelessWidget {
                               size: 16,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              '$city — $district',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                            Flexible(
+                              child: Text(
+                                district.isEmpty || district == city
+                                    ? city
+                                    : '$city — $district',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -250,23 +297,42 @@ class HomeHeader extends StatelessWidget {
                           borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
                         child: TextField(
+                          controller: _searchController,
+                          textInputAction: TextInputAction.search,
                           onChanged: onSearchChanged,
-                          decoration: const InputDecoration(
+                          onSubmitted: onSearchSubmitted,
+                          decoration: InputDecoration(
                             filled: false,
-                            hintText: 'بتدور على إيه؟ (دكتور، مطعم، سباك، شقة..)',
-                            hintStyle: TextStyle(
+                            hintText:
+                                'بتدور على إيه؟ (دكتور، مطعم، سباك، شقة..)',
+                            hintStyle: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 12.5,
                             ),
-                            prefixIcon: Icon(
+                            prefixIcon: const Icon(
                               Icons.search_rounded,
                               color: AppColors.textSecondary,
                               size: 20,
                             ),
+                            suffixIcon: searchQuery.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'مسح البحث',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      onSearchChanged('');
+                                      onSearchSubmitted?.call('');
+                                    },
+                                  ),
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
+                            contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 12,
                             ),

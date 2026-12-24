@@ -1,4 +1,7 @@
+import '../core/session.dart';
+import 'app_layout.dart';
 import 'auth_api.dart';
+import 'set_password_screen.dart';
 
 import 'dart:async';
 
@@ -13,10 +16,19 @@ import '../utils/formatters.dart';
 import '../utils/notifications.dart';
 import 'tabs/tabs_layout.dart';
 
-/// Screens 2 & 3: OTP Phone Number Verification ("أكّد رقمك").
+/// Screens 2 & 3: OTP Email/Phone Verification ("أكّد بريدك الإلكتروني").
 class OtpVerificationScreen extends StatefulWidget {
   final AuthApi? auth;
-  const OtpVerificationScreen({super.key, this.auth});
+  final String? pendingName;
+  final String? pendingPhone;
+  final String? pendingEmail;
+  const OtpVerificationScreen({
+    super.key,
+    this.auth,
+    this.pendingName,
+    this.pendingPhone,
+    this.pendingEmail,
+  });
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
@@ -90,7 +102,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       _startTimer();
     } catch (error) {
       if (mounted) {
-        AppNotifications.showToast(context, AuthError.message(error));
+        AppNotifications.showToast(
+          context,
+          error is ApiFailure
+              ? ApiFailure.message(error)
+              : AuthError.message(error),
+        );
       }
     } finally {
       _busy = false;
@@ -102,30 +119,47 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (AuthApi.enabled) {
       _busy = true;
       try {
+        final session = SessionScope.of(context);
+        final generation = session.generation;
         final result = await widget.auth!.verify(
           _controllers.map((c) => c.text).join(),
         );
         if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
         final user = result['user'];
-        final storage = AppStorageScope.of(context);
-        final gov = user['governorate'] as String;
-        storage.updateUserInfo(
-          name: user['full_name'],
-          phone: user['phone_number'],
-          governorate: storage.selectedGovernorate.startsWith(gov)
-              ? storage.selectedGovernorate
-              : gov,
-        );
-        AuthApi.session = result;
+        if (user is Map<String, dynamic> && user['hasPassword'] == false) {
+          await Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => SetPasswordScreen(
+                authResult: result,
+                generation: generation,
+              ),
+            ),
+          );
+          return;
+        }
+        await session.login(result, generation);
+        return;
       } catch (error) {
         if (mounted) {
-          AppNotifications.showToast(context, AuthError.message(error));
+          AppNotifications.showToast(
+            context,
+            error is ApiFailure
+                ? ApiFailure.message(error)
+                : AuthError.message(error),
+          );
         }
         return;
       } finally {
         _busy = false;
       }
     }
+    // Only persist user details & email after OTP confirmation.
+    final storage = AppStorageScope.of(context);
+    storage.updateUserInfo(
+      name: widget.pendingName,
+      phone: widget.pendingPhone,
+      email: widget.pendingEmail,
+    );
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const TabsLayout()),
       (route) => false,
@@ -136,13 +170,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   Widget build(BuildContext context) {
     final storage = AppStorageScope.of(context);
     final formattedPhone = AppFormatters.formatPhoneDisplay(
-      widget.auth?.phone ?? storage.phoneNumber,
+      widget.auth?.phone ?? widget.pendingPhone ?? storage.phoneNumber,
     );
+    final displayEmail = (widget.auth?.email ?? widget.pendingEmail ?? '').trim();
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const AppTopBar(
-        title: 'Governorate Detail',
+        title: 'تأكيد رقم الهاتف',
         shareLabel: 'تأكيد رقم الهاتف في مغترب',
       ),
       body: SingleChildScrollView(
@@ -150,7 +185,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         child: Column(
           children: [
             // Step Progress + Encrypted Lock Row
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -161,8 +198,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+
                     children: [
                       Container(
                         width: 7,
@@ -184,7 +223,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ],
                   ),
                 ),
-                const Spacer(),
+
                 const Icon(
                   Icons.lock_outline_rounded,
                   size: 15,
@@ -192,7 +231,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
                 const SizedBox(width: 4),
                 const Text(
-                  'مشفر وآمن',
+                  AuthApi.enabled ? 'تجريبي' : 'مشفر وآمن',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -244,11 +283,49 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
             const Text('أكّد رقمك', style: AppTextStyles.h1),
             const SizedBox(height: 8),
-            const Text(
-              'بعتنا كود تحقق من ٤ أرقام على هاتفك المحمول',
+            Text(
+              AuthApi.enabled
+                  ? (displayEmail.isNotEmpty
+                        ? 'أدخل الرمز المكوّن من ٦ أرقام المرسل إلى بريدك الإلكتروني'
+                        : 'أدخل الرمز المكوّن من ٦ أرقام للتحقق')
+                  : 'بعتنا كود تحقق من ٤ أرقام لتأكيد حسابك',
               style: AppTextStyles.bodySecondary,
               textAlign: TextAlign.center,
             ),
+            if (displayEmail.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.infoSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.email_outlined,
+                      size: 16,
+                      color: AppColors.navy,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      displayEmail,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navyDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
 
             // Phone Chip with Edit
@@ -264,8 +341,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   color: AppColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+
                   children: [
                     Text(
                       formattedPhone,
@@ -346,8 +425,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             const SizedBox(height: 20),
 
             // Countdown Timer
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+
               children: [
                 const Icon(
                   Icons.access_time_rounded,
@@ -416,9 +497,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             // Change Phone Number
             InkWell(
               onTap: () => Navigator.pop(context),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
+              child: const Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+
                 children: [
                   Icon(
                     Icons.phonelink_erase_outlined,

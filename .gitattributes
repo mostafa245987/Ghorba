@@ -1,5 +1,9 @@
 database/** -text
 backend/** text eol=lf
+backend/**/*.jpg binary
+backend/**/*.jpeg binary
+backend/**/*.png binary
+backend/**/*.webp binary
 mobile/**/*.dart text eol=lf
 mobile/**/*.png binary
 mobile/**/*.ico binary

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 
@@ -20,8 +21,11 @@ class ServiceCategoryGrid extends StatelessWidget {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: categories.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: MediaQuery.textScalerOf(context).scale(14) > 17 ? 2 : 3,
+        mainAxisExtent: MediaQuery.textScalerOf(context).scale(14) > 17
+            ? 185
+            : null,
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
         childAspectRatio: 0.86,

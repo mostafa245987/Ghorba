@@ -1,28 +1,61 @@
 import {readFileSync} from 'node:fs'
+import {promisify} from 'node:util'
 import express from 'express'
 import mysql from 'mysql2/promise'
 import { rateLimit } from 'express-rate-limit'
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
+
+const scryptAsync = promisify(scrypt)
+const DUMMY_SALT = '00000000000000000000000000000000'
+
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex')
+  const derived = await scryptAsync(password, salt, 64)
+  return Buffer.from(`scrypt$${salt}$${derived.toString('hex')}`, 'utf8')
+}
+
+async function verifyPassword(password, stored) {
+  if (!stored) {
+    await scryptAsync(password, DUMMY_SALT, 64)
+    return false
+  }
+  const raw = Buffer.isBuffer(stored) ? stored.toString('utf8') : String(stored)
+  const parts = raw.split('$')
+  if (parts.length !== 3 || parts[0] !== 'scrypt') {
+    await scryptAsync(password, DUMMY_SALT, 64)
+    return false
+  }
+  const [, salt, hex] = parts
+  const expected = Buffer.from(hex, 'hex')
+  if (expected.length !== 64) {
+    await scryptAsync(password, DUMMY_SALT, 64)
+    return false
+  }
+  const actual = await scryptAsync(password, salt, 64)
+  return timingSafeEqual(actual, expected)
+}
 
 export function createPool(env) {
   if (!env.DB_USER || !env.DB_NAME || !env.DB_PASSWORD) throw Error('Missing DB configuration')
   return mysql.createPool({
     host: '127.0.0.1', port: Number(env.DB_PORT || 3306),
     database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD,
-    serverPublicKey: env.DB_PUBLIC_KEY ? readFileSync(env.DB_PUBLIC_KEY) : undefined, supportBigNumbers: true, bigNumberStrings: true, connectionLimit: 8, queueLimit: 64
+    serverPublicKey: env.DB_PUBLIC_KEY ? readFileSync(env.DB_PUBLIC_KEY) : undefined,
+    timezone: 'Z', decimalNumbers: false, supportBigNumbers: true, bigNumberStrings: true,
+    connectionLimit: 8, queueLimit: 64
   })
 }
 
 const token = () => randomBytes(32).toString('hex')
 const digest = value => createHash('sha256').update(value).digest()
-function check(ok, status = 400, code = 'invalid_input') {
+export function check(ok, status = 400, code = 'invalid_input') {
   if (!ok) throw Object.assign(Error(code), { status, publicCode: code })
 }
 function credential(value) {
   check(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value), 401, 'invalid_session')
   return digest(value)
 }
-async function transaction(pool, fn) {
+export async function transaction(pool, fn) {
   const db = await pool.getConnection()
   try {
     await db.query("SET time_zone='+00:00'")
@@ -37,22 +70,38 @@ async function transaction(pool, fn) {
     db.release()
   }
 }
-async function one(db, sql, args) {
+export async function one(db, sql, args) {
   return (await db.execute(sql, args))[0][0]
 }
-const profile = 'u.user_id,u.full_name,u.phone_number,u.role,g.name_ar AS governorate'
+const profile = 'u.user_id,u.full_name,u.phone_number,u.email,u.role,(u.password_hash IS NOT NULL) AS hasPassword,g.name_ar AS governorate'
 const active = "u.status='active' AND u.is_phone_verified=1"
+
+function mapUser(row) {
+  return { ...row, hasPassword: Boolean(Number(row.hasPassword)) }
+}
+
+function normalizeEmail(value) {
+  if (value === undefined || value === null || value === '') return ''
+  check(typeof value === 'string' && value.length <= 254, 400, 'invalid_email')
+  const email = value.trim().toLowerCase()
+  check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 400, 'invalid_email')
+  return email
+}
 
 export function authenticate(pool) {
   return async (req, res, next) => {
     const hash = credential(/^Bearer ([a-f0-9]{64})$/.exec(req.get('authorization'))?.[1])
-    const row = await one(pool, `SELECT s.session_id,${profile} FROM auth_sessions s
+    const row = await one(pool, `SELECT s.session_id,access_expires_at<=UTC_TIMESTAMP(6) AS expired,${profile} FROM auth_sessions s
       JOIN users u USING(user_id) JOIN governorates g USING(governorate_id)
-      WHERE access_token_hash=? AND revoked_at IS NULL AND access_expires_at>UTC_TIMESTAMP(6)
+      WHERE access_token_hash=? AND revoked_at IS NULL
       AND s.expires_at>UTC_TIMESTAMP(6) AND ${active}`, [hash])
     check(row, 401, 'invalid_session')
-    const { session_id, ...user } = row
-    req.user = user
+    const { session_id, expired, ...user } = row
+    if (Number(expired)) {
+      res.set('X-Session-Expired','1')
+      check(false,401,'invalid_session')
+    }
+    req.user = mapUser(user)
     req.sessionId = session_id
     next()
   }
@@ -80,10 +129,11 @@ async function issueSession(db, userId, sessionId = null) {
   const user = await one(db, `SELECT ${profile} FROM users u JOIN governorates g USING(governorate_id)
     WHERE user_id=? AND ${active}`, [userId])
   check(user, 401, 'invalid_session')
-  return { user, accessToken, refreshToken }
+  return { user: mapUser(user), accessToken, refreshToken }
 }
 
-export function createApp(pool, key, deliver, origin, registerRoutes) {
+export function createApp(pool, key, deliver, origin, registerRoutes, options = {}) {
+  const { requireEmail = false } = options
   check(Buffer.isBuffer(key) && key.length === 32 && typeof deliver === 'function')
   const mac = (...parts) => createHmac('sha256', key).update(JSON.stringify(parts)).digest()
   const app = express()
@@ -92,8 +142,8 @@ export function createApp(pool, key, deliver, origin, registerRoutes) {
     res.set('Cache-Control', 'no-store')
     if (req.get('Origin')) {
       check(origin && origin === req.get('Origin'), 403, 'origin_denied')
-      res.set({'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers':'Content-Type, Authorization',
-        'Access-Control-Allow-Methods':'GET, POST, OPTIONS'})
+      res.set({'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers':'Content-Type, Authorization, Idempotency-Key', 'Access-Control-Expose-Headers':'X-Session-Expired',
+        'Access-Control-Allow-Methods':'GET, POST, PATCH, PUT, DELETE, OPTIONS'})
       if (req.method === 'OPTIONS') return res.sendStatus(204)
     }
     next()
@@ -102,42 +152,68 @@ export function createApp(pool, key, deliver, origin, registerRoutes) {
     message: {error:{code:'rate_limited'}} })
   app.use('/auth', limit(80), express.json({limit:'4kb'}))
   app.post('/auth/request', limit(15), async (req, res) => {
-    const {phone, name = '', governorate = ''} = req.body ?? {}
+    const {phone, email = '', name = '', governorate = ''} = req.body ?? {}
     check(typeof phone === 'string' && /^(?:0|\+20)1[0125]\d{8}$/.test(phone))
     const number = phone.replace(/^0/, '+20')
+    const mail = normalizeEmail(email)
+    if (requireEmail) check(mail, 400, 'invalid_email')
     check(typeof name === 'string' && name.length <= 160 && typeof governorate === 'string' && governorate.length <= 100)
     check((!name && !governorate) || (name.trim() && governorate.trim()))
     const challenge = randomBytes(16).toString('hex')
     const code = String(randomInt(1000000)).padStart(6,'0')
-    const send = await transaction(pool, async db => {
+    const delivery = await transaction(pool, async db => {
       const recent = await one(db, `SELECT COUNT(*) AS total,
         MAX(created_at)>NOW(6)-INTERVAL 30 SECOND AS cooling FROM otp_verifications
         WHERE phone_number=? AND created_at>NOW(6)-INTERVAL 1 HOUR FOR UPDATE`, [number])
       check(!Number(recent.cooling) && recent.total < 5, 429, 'rate_limited')
-      const user = await one(db, 'SELECT user_id,status,is_phone_verified FROM users WHERE phone_number=? FOR UPDATE',[number])
-      if (name) check(await one(db,'SELECT governorate_id FROM governorates WHERE name_ar=? AND is_active=1',[governorate]),400,'unknown_governorate')
+      const user = await one(db, 'SELECT user_id,email,status,is_phone_verified FROM users WHERE phone_number=? FOR UPDATE',[number])
+      if (name) {
+        check(await one(db,'SELECT governorate_id FROM governorates WHERE name_ar=? AND is_active=1',[governorate]),400,'unknown_governorate')
+      }
+      if (!user && mail) {
+        check(!(await one(db,'SELECT user_id FROM users WHERE email=? LIMIT 1',[mail])),409,'email_in_use')
+      }
       await db.execute(`UPDATE otp_verifications SET invalidated_at=NOW(6)
         WHERE phone_number=? AND purpose IN ('register','login') AND open_guard=1`,[number])
       const purpose = user ? 'login' : 'register'
+      // Never persist email before OTP verification succeeds. It is bound only via HMAC.
       await db.execute(`INSERT INTO otp_verifications
         (challenge_id,user_id,phone_number,purpose,code_hash,key_version,expires_at)
         VALUES (UNHEX(?),?,?,?,?,1,NOW(6)+INTERVAL 5 MINUTE)`,
-      [challenge,user?.user_id ?? null,number,purpose,mac(challenge,number,purpose,name,governorate,code)])
-      return user ? user.status === 'active' && user.is_phone_verified : !!name
+      [challenge,user?.user_id ?? null,number,purpose,mac(challenge,number,purpose,name,governorate,mail,code)])
+      if (user) {
+        const storedEmail = user.email ? String(user.email).trim().toLowerCase() : ''
+        const emailMatches = !storedEmail || !mail || storedEmail === mail
+        return {
+          send: Boolean(user.status === 'active' && user.is_phone_verified && emailMatches),
+          email: storedEmail || mail,
+          purpose,
+        }
+      }
+      return { send: Boolean(name), email: mail, purpose }
     })
-    if (send) await deliver(challenge, code)
+    if (delivery.send) {
+      try {
+        await deliver(challenge, code, { email: delivery.email, purpose: delivery.purpose, phone: number })
+      } catch (err) {
+        // Invalidate the challenge so a failed delivery cannot be retried/leaked.
+        await pool.execute('UPDATE otp_verifications SET invalidated_at=NOW(6) WHERE challenge_id=UNHEX(?)', [challenge]).catch(() => {})
+        check(false, 502, 'email_send_failed')
+      }
+    }
     res.status(202).json({challenge})
   })
   app.post('/auth/verify', limit(25), async (req,res) => {
-    const {challenge,code,name='',governorate=''} = req.body ?? {}
+    const {challenge,code,email='',name='',governorate=''} = req.body ?? {}
     check(typeof challenge==='string' && /^[a-f0-9]{32}$/.test(challenge) &&
       typeof code==='string' && /^\d{6}$/.test(code) && typeof name==='string' && typeof governorate==='string')
+    const mail = normalizeEmail(email)
     const result = await transaction(pool, async db => {
       const row = await one(db,`SELECT * FROM otp_verifications WHERE challenge_id=UNHEX(?)
         AND purpose IN ('register','login') AND open_guard=1 AND attempts<5
         AND expires_at>NOW(6) FOR UPDATE`,[challenge])
       if (!row) return null
-      const expected = mac(challenge,row.phone_number,row.purpose,name,governorate,code)
+      const expected = mac(challenge,row.phone_number,row.purpose,name,governorate,mail,code)
       if (!timingSafeEqual(row.code_hash,expected) || (!name && !row.user_id)) {
         await db.execute('UPDATE otp_verifications SET attempts=attempts+1 WHERE challenge_id=?',[row.challenge_id])
         return null
@@ -147,19 +223,63 @@ export function createApp(pool, key, deliver, origin, registerRoutes) {
       if (!update.affectedRows) return null
       let id = row.user_id
       if (!id) {
-        const [insert] = await db.execute(`INSERT INTO users
-          (full_name,phone_number,governorate_id,is_phone_verified,status)
-          SELECT ?,?,governorate_id,1,'active' FROM governorates WHERE name_ar=? AND is_active=1`,
-        [name.trim(),row.phone_number,governorate])
-        check(insert.affectedRows,400,'unknown_governorate')
-        id = insert.insertId
+        try {
+          const [insert] = await db.execute(`INSERT INTO users
+            (full_name,phone_number,email,governorate_id,is_phone_verified,status)
+            SELECT ?,?,?,governorate_id,1,'active' FROM governorates WHERE name_ar=? AND is_active=1`,
+          [name.trim(),row.phone_number,mail || null,governorate])
+          check(insert.affectedRows,400,'unknown_governorate')
+          id = insert.insertId
+        } catch (err) {
+          if (err.code === 'ER_DUP_ENTRY') check(false, 409, 'email_in_use')
+          throw err
+        }
       } else {
-        check(await one(db,`SELECT user_id FROM users u WHERE user_id=? AND phone_number=?
-          AND ${active} FOR UPDATE`,[id,row.phone_number]),401,'invalid_code')
+        const current = await one(db,`SELECT user_id,email FROM users u WHERE user_id=? AND phone_number=?
+          AND ${active} FOR UPDATE`,[id,row.phone_number])
+        check(current,401,'invalid_code')
+        if (mail && !current.email) {
+          try {
+            await db.execute('UPDATE users SET email=? WHERE user_id=? AND email IS NULL',[mail,id])
+          } catch (err) {
+            if (err.code === 'ER_DUP_ENTRY') check(false, 409, 'email_in_use')
+            throw err
+          }
+        }
       }
       return issueSession(db,id)
     })
     check(result,401,'invalid_code')
+    res.json(result)
+  })
+  app.post('/auth/password', limit(20), authenticate(pool), async (req, res) => {
+    const { password } = req.body ?? {}
+    check(typeof password === 'string' && password.length >= 8 && password.length <= 128, 400, 'weak_password')
+    const hash = await hashPassword(password)
+    const [result] = await pool.execute(
+      `UPDATE users SET password_hash=? WHERE user_id=? AND status='active' AND is_phone_verified=1`,
+      [hash, req.user.user_id],
+    )
+    check(result.affectedRows, 401, 'invalid_session')
+    res.json({ hasPassword: true })
+  })
+  app.post('/auth/login', limit(20), async (req, res) => {
+    const { phone = '', email = '', password } = req.body ?? {}
+    check(typeof password === 'string' && password.length >= 1 && password.length <= 128, 400, 'invalid_input')
+    const mail = normalizeEmail(email)
+    let row = null
+    if (mail) {
+      row = await one(pool, `SELECT user_id,password_hash,status,is_phone_verified FROM users WHERE email=? LIMIT 1`, [mail])
+    } else if (typeof phone === 'string' && phone.trim()) {
+      check(/^(?:0|\+20)1[0125]\d{8}$/.test(phone.trim()), 400, 'invalid_input')
+      const number = phone.trim().replace(/^0/, '+20')
+      row = await one(pool, `SELECT user_id,password_hash,status,is_phone_verified FROM users WHERE phone_number=? LIMIT 1`, [number])
+    } else {
+      check(false, 400, 'invalid_input')
+    }
+    const ok = await verifyPassword(password, row?.password_hash ?? null)
+    check(ok && row && row.status === 'active' && Number(row.is_phone_verified) === 1, 401, 'invalid_credentials')
+    const result = await transaction(pool, db => issueSession(db, row.user_id))
     res.json(result)
   })
   app.post('/auth/refresh', async (req,res) => {

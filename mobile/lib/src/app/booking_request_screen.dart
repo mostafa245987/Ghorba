@@ -6,11 +6,15 @@ import '../storage/app_storage.dart';
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 import '../utils/notifications.dart';
+import 'auth_api.dart';
+import 'booking_page.dart';
 import 'tracking_screen.dart';
 
 /// Screen 9: Inspection Request & Booking ("طلب فحص وصيانة منزلية").
 class BookingRequestScreen extends StatefulWidget {
-  const BookingRequestScreen({super.key});
+  final String? providerId;
+  final String? providerName;
+  const BookingRequestScreen({super.key, this.providerId, this.providerName});
 
   @override
   State<BookingRequestScreen> createState() => _BookingRequestScreenState();
@@ -94,6 +98,15 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthApi.enabled) {
+      final provider = widget.providerId;
+      return provider == null
+          ? const BookingPage()
+          : BookingRequestPage(
+              providerId: provider,
+              providerName: widget.providerName,
+            );
+    }
     final storage = AppStorageScope.of(context);
     const tech = MockData.primaryTechnician;
 

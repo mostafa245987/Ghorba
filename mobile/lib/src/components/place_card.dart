@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
+import '../utils/open_url.dart';
 
 /// Card displaying a popular place in the user's neighborhood.
 class PlaceCard extends StatelessWidget {
@@ -34,27 +36,41 @@ class PlaceCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Thumbnail Illustration
+            // Thumbnail Photo or Category Illustration
             Stack(
               children: [
-                Container(
-                  width: 84,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        place.thumbColor,
-                        place.thumbColor.withValues(alpha: 0.72),
-                      ],
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: Container(
+                    width: 84,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          place.thumbColor,
+                          place.thumbColor.withValues(alpha: 0.72),
+                        ],
+                      ),
                     ),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Icon(
-                    place.thumbIcon,
-                    color: Colors.white.withValues(alpha: 0.9),
-                    size: 34,
+                    child: place.imageUrl.isNotEmpty
+                        ? Image.network(
+                            place.imageUrl,
+                            width: 84,
+                            height: 88,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Icon(
+                              place.thumbIcon,
+                              color: Colors.white.withValues(alpha: 0.9),
+                              size: 34,
+                            ),
+                          )
+                        : Icon(
+                            place.thumbIcon,
+                            color: Colors.white.withValues(alpha: 0.9),
+                            size: 34,
+                          ),
                   ),
                 ),
                 Positioned(
@@ -117,7 +133,7 @@ class PlaceCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Row(
+                  AdaptiveLine(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -166,7 +182,7 @@ class PlaceCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  AdaptiveLine(
                     children: [
                       const Icon(
                         Icons.star_rounded,
@@ -175,7 +191,7 @@ class PlaceCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        '${place.rating}',
+                        place.rating?.toString() ?? '—',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
@@ -184,7 +200,9 @@ class PlaceCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '(+${place.reviewsCount} تقييم)',
+                        place.reviewsCount == null
+                            ? ''
+                            : '(${place.reviewsCount} تقييم)',
                         style: const TextStyle(
                           fontSize: 10.5,
                           color: AppColors.textMuted,
@@ -192,25 +210,46 @@ class PlaceCard extends StatelessWidget {
                       ),
                       const Spacer(),
                       InkWell(
-                        onTap: onActionTap,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              place.actionLabel,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
+                        onTap: place.mapsUrl.isNotEmpty
+                            ? () => openExternalLink(
+                                context,
+                                place.mapsUrl,
+                                failMessage: 'تعذر فتح الموقع على خرائط جوجل',
+                              )
+                            : onActionTap,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                place.mapsUrl.isNotEmpty
+                                    ? 'الموقع'
+                                    : place.actionLabel,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.terracotta,
+                                  decoration: place.mapsUrl.isNotEmpty
+                                      ? TextDecoration.underline
+                                      : null,
+                                  decorationColor: AppColors.terracotta,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                place.mapsUrl.isNotEmpty
+                                    ? Icons.location_on_outlined
+                                    : place.actionIcon,
+                                size: 14,
                                 color: AppColors.terracotta,
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              place.actionIcon,
-                              size: 14,
-                              color: AppColors.terracotta,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],

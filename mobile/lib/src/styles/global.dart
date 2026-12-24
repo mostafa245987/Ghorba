@@ -60,20 +60,20 @@ abstract final class AppRadius {
 
 abstract final class AppShadows {
   static List<BoxShadow> get card => [
-        BoxShadow(
-          color: AppColors.navyDark.withValues(alpha: 0.05),
-          blurRadius: 14,
-          offset: const Offset(0, 4),
-        ),
-      ];
+    BoxShadow(
+      color: AppColors.navyDark.withValues(alpha: 0.05),
+      blurRadius: 14,
+      offset: const Offset(0, 4),
+    ),
+  ];
 
   static List<BoxShadow> get elevated => [
-        BoxShadow(
-          color: AppColors.navyDark.withValues(alpha: 0.12),
-          blurRadius: 20,
-          offset: const Offset(0, 8),
-        ),
-      ];
+    BoxShadow(
+      color: AppColors.navyDark.withValues(alpha: 0.12),
+      blurRadius: 20,
+      offset: const Offset(0, 8),
+    ),
+  ];
 }
 
 abstract final class AppTextStyles {
@@ -151,7 +151,10 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceMuted,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: BorderSide.none,
@@ -164,10 +167,7 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: const BorderSide(color: AppColors.navy, width: 1.4),
         ),
-        hintStyle: const TextStyle(
-          color: AppColors.textMuted,
-          fontSize: 13,
-        ),
+        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
       ),
       dividerTheme: const DividerThemeData(
         color: AppColors.border,
@@ -175,4 +175,27 @@ abstract final class AppTheme {
       ),
     );
   }
+}
+
+/// Retain normal row alignment, reflow crowded labels on narrow screens.
+class AdaptiveLine extends StatelessWidget {
+  final List<Widget> children;
+  const AdaptiveLine({super.key, required this.children});
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (box.maxWidth >= 320 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 15) {
+        return Row(children: children);
+      }
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 6,
+        children: [
+          for (final w in children)
+            if (w is! Spacer) w is Flexible ? w.child : w,
+        ],
+      );
+    },
+  );
 }

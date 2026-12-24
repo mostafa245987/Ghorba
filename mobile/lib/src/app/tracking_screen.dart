@@ -8,11 +8,14 @@ import '../storage/app_storage.dart';
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 import '../utils/notifications.dart';
+import 'auth_api.dart';
+import 'booking_page.dart';
 import 'invoice_rating_screen.dart';
 
 /// Screens 10 & 11: Live Technician Tracking & Order Status ("تتبع وصول الفني وحالة الطلب").
 class TrackingScreen extends StatelessWidget {
-  const TrackingScreen({super.key});
+  final String? bookingId;
+  const TrackingScreen({super.key, this.bookingId});
 
   void _openChatSheet(BuildContext context, AppStorage storage) {
     final msgCtrl = TextEditingController();
@@ -102,6 +105,12 @@ class TrackingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthApi.enabled) {
+      final id = bookingId;
+      return id == null
+          ? const BookingPage()
+          : BookingDetailPage(bookingId: id);
+    }
     final storage = AppStorageScope.of(context);
     const tech = MockData.primaryTechnician;
 

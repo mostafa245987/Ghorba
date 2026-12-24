@@ -1,4 +1,7 @@
+import 'app_layout.dart';
 import 'auth_api.dart';
+import '../core/session.dart';
+import '../data/account.dart';
 
 import 'package:flutter/material.dart';
 
@@ -22,18 +25,56 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _hasSelectedGovernorate = false;
+  bool _usePasswordLogin = true;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _emailController.dispose();
+    _identifierController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  void _openGovernoratePicker(AppStorage storage) {
+  bool _loadingLocations = false;
+  Future<void> _openGovernoratePicker(AppStorage storage) async {
+    if (_loadingLocations || _sending) return;
+    FocusScope.of(context).unfocus();
+    List<String> choices;
+    if (AuthApi.enabled) {
+      setState(() => _loadingLocations = true);
+      final session = SessionScope.of(context);
+      try {
+        final rows = await Locations(session.api).load();
+        if (!mounted) return;
+        choices = rows.map((e) => e['name'] as String).toList();
+        if (choices.isEmpty) {
+          AppNotifications.showToast(context, 'لا توجد محافظات متاحة حالياً');
+          return;
+        }
+      } catch (e) {
+        if (mounted) {
+          AppNotifications.showToast(context, ApiFailure.message(e));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _loadingLocations = false);
+      }
+    } else {
+      choices = MockData.governorates;
+    }
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+      ),
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
@@ -57,7 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
-              ...MockData.governorates.map((gov) {
+              ...choices.map((gov) {
                 final selected =
                     gov == storage.selectedGovernorate &&
                     _hasSelectedGovernorate;
@@ -96,30 +137,80 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  bool _isValidEmail(String email) =>
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+
   bool _sending = false;
   Future<void> _submit(AppStorage storage) async {
     if (_sending) return;
+    final email = _emailController.text.trim().toLowerCase();
     if (AuthApi.enabled) {
       final register = storage.isNewcomerMode;
+      // Existing account login with password
+      if (!register && _usePasswordLogin) {
+        final id = _identifierController.text.trim();
+        final password = _passwordController.text;
+        final isEmail = id.contains('@');
+        final normalizedPhone = id.replaceAll(RegExp(r'\s+'), '');
+        if (id.isEmpty || password.isEmpty) {
+          AppNotifications.showToast(
+            context,
+            'أدخل رقم الموبايل أو البريد الإلكتروني وكلمة السر',
+          );
+          return;
+        }
+        setState(() => _sending = true);
+        try {
+          final session = SessionScope.of(context);
+          final generation = session.generation;
+          final result = await AuthApi.loginWithPassword(
+            email: isEmail ? id.toLowerCase() : '',
+            phone: isEmail
+                ? ''
+                : (normalizedPhone.startsWith('1')
+                      ? '+20$normalizedPhone'
+                      : normalizedPhone),
+            password: password,
+          );
+          if (!mounted) return;
+          await session.login(result, generation);
+        } catch (error) {
+          if (mounted) {
+            AppNotifications.showToast(
+              context,
+              error is ApiFailure
+                  ? ApiFailure.message(error)
+                  : AuthError.message(error),
+            );
+          }
+        } finally {
+          if (mounted) setState(() => _sending = false);
+        }
+        return;
+      }
       final name = register ? _nameController.text.trim() : '';
       final phone = _phoneController.text.replaceAll(RegExp(r'\s+'), '');
       if (register && (name.isEmpty || !_hasSelectedGovernorate)) {
         AppNotifications.showToast(context, 'أدخل الاسم واختر المحافظة');
         return;
       }
-      var gov = register
-          ? storage.selectedGovernorate.split('—').first.trim()
-          : '';
-      if (gov == 'المنصورة') gov = 'الدقهلية';
+      if (!_isValidEmail(email)) {
+        AppNotifications.showToast(context, 'أدخل بريداً إلكترونياً صحيحاً');
+        return;
+      }
+      final gov = register ? storage.selectedGovernorate : '';
+      // Email is NOT saved to storage or DB here — only after OTP verify succeeds.
       final auth = AuthApi(
         phone.startsWith('1') ? '+20$phone' : phone,
         name,
         gov,
+        email,
       );
-      _sending = true;
+      setState(() => _sending = true);
       try {
         await auth.request();
         if (!mounted) return;
+        setState(() => _sending = false);
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => OtpVerificationScreen(auth: auth),
@@ -130,30 +221,47 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           AppNotifications.showToast(context, AuthError.message(error));
         }
       } finally {
-        _sending = false;
+        if (mounted) setState(() => _sending = false);
       }
       return;
     }
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
-    storage.updateUserInfo(
-      name: name.isEmpty ? 'أحمد عبد الرحمن' : name,
-      phone: phone.isEmpty ? '010 1234 5678' : phone,
-    );
+    if (email.isNotEmpty && !_isValidEmail(email)) {
+      AppNotifications.showToast(context, 'أدخل بريداً إلكترونياً صحيحاً');
+      return;
+    }
+    // Never save email/phone/name before OTP is confirmed.
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const OtpVerificationScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => OtpVerificationScreen(
+          pendingName: name.isEmpty ? 'أحمد عبد الرحمن' : name,
+          pendingPhone: phone.isEmpty ? '010 1234 5678' : phone,
+          pendingEmail: email,
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final storage = AppStorageScope.of(context);
+    final notice = AuthApi.enabled ? SessionScope.of(context).notice : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SingleChildScrollView(
         child: Column(
           children: [
+            if (_loadingLocations || _sending) const LinearProgressIndicator(),
+            if (notice != null)
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(notice),
+                ),
+              ),
             // Top Dark Navy Hero Section (reusing DottedHeaderPainter from app_top_bar.dart)
             Container(
               width: double.infinity,
@@ -192,21 +300,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // Brand + Step Pill Row
-                            Row(
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.gold,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.md,
-                                    ),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
                                   ),
-                                  child: const Icon(
-                                    Icons.location_on_outlined,
-                                    color: AppColors.navyDark,
-                                    size: 24,
+                                  child: Image.asset(
+                                    'assets/branding/ghorba_logo.png',
+                                    width: 42,
+                                    height: 42,
+                                    fit: BoxFit.cover,
+                                    excludeFromSemantics: true,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -232,7 +339,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                   ],
                                 ),
-                                const Spacer(),
+
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 11,
@@ -244,8 +351,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       AppRadius.pill,
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+
                                     children: [
                                       Container(
                                         width: 7,
@@ -359,14 +469,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             const SizedBox(height: AppSpacing.lg),
 
                             // Governorate Selector
-                            Row(
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 const _FieldLabel(
                                   icon: Icons.explore_outlined,
                                   label: 'المحافظة الحالية',
                                   iconColor: AppColors.terracotta,
                                 ),
-                                const Spacer(),
+
                                 GestureDetector(
                                   onTap: () => _openGovernoratePicker(storage),
                                   child: const Text(
@@ -430,61 +542,158 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             const SizedBox(height: AppSpacing.lg),
                           ],
 
-                          // Phone Number
-                          const _FieldLabel(
-                            icon: Icons.phone_android_rounded,
-                            label: 'رقم الموبايل',
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _phoneController,
-                                  keyboardType: TextInputType.phone,
-                                  textDirection: TextDirection.ltr,
-                                  textAlign: TextAlign.right,
-                                  decoration: const InputDecoration(
-                                    hintText: '010 1234 5678',
+                          if (!storage.isNewcomerMode && AuthApi.enabled) ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ChoiceChip(
+                                    label: const Text('دخول بكلمة السر'),
+                                    selected: _usePasswordLogin,
+                                    showCheckmark: false,
+                                    onSelected: (_) =>
+                                        setState(() => _usePasswordLogin = true),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Container(
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceMuted,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.md,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Text(
-                                      '+20',
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.textPrimary,
-                                        fontSize: 13.5,
-                                      ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ChoiceChip(
+                                    label: const Text('برمز التحقق (Gmail)'),
+                                    selected: !_usePasswordLogin,
+                                    showCheckmark: false,
+                                    onSelected: (_) => setState(
+                                      () => _usePasswordLogin = false,
                                     ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    _EgyptFlagIcon(),
-                                  ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+
+                          if (!storage.isNewcomerMode &&
+                              AuthApi.enabled &&
+                              _usePasswordLogin) ...[
+                            const _FieldLabel(
+                              icon: Icons.person_outline_rounded,
+                              label: 'رقم الموبايل أو البريد الإلكتروني (Gmail)',
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            TextField(
+                              controller: _identifierController,
+                              keyboardType: TextInputType.emailAddress,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
+                              autocorrect: false,
+                              decoration: const InputDecoration(
+                                hintText: '01012345678 أو example@gmail.com',
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            const _FieldLabel(
+                              icon: Icons.lock_outline_rounded,
+                              label: 'كلمة السر',
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            TextField(
+                              controller: _passwordController,
+                              obscureText: _obscurePassword,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
+                              decoration: InputDecoration(
+                                hintText: 'أدخل كلمة السر',
+                                prefixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ] else ...[
+                            // Phone Number
+                            const _FieldLabel(
+                              icon: Icons.phone_android_rounded,
+                              label: 'رقم الموبايل',
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _phoneController,
+                                    keyboardType: TextInputType.phone,
+                                    textDirection: TextDirection.ltr,
+                                    textAlign: TextAlign.right,
+                                    decoration: const InputDecoration(
+                                      hintText: '010 1234 5678',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Container(
+                                  height: 48,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.md,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Text(
+                                        '+20',
+                                        textDirection: TextDirection.ltr,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.textPrimary,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      _EgyptFlagIcon(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+
+                            // Email (Gmail) for OTP Delivery
+                            const _FieldLabel(
+                              icon: Icons.email_outlined,
+                              label: 'البريد الإلكتروني (Gmail)',
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            TextField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
+                              autocorrect: false,
+                              decoration: const InputDecoration(
+                                hintText: 'example@gmail.com',
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
 
                           // Privacy Assurance Card (using shared TipBanner component)
-                          const TipBanner(
+                          TipBanner(
                             title: 'خصوصيتك وأمانك أولويتنا',
-                            body: 'هنبعتلك كود في رسالة SMS مجانية لتأكيد الرقم، ومفيش أي بيانات بتتشارك بدون موافقتك.',
+                            body: AuthApi.enabled
+                                ? (!storage.isNewcomerMode && _usePasswordLogin
+                                      ? 'ادخل مباشرة بكلمة السر الخاصة بك، أو بدّل إلى رمز التحقق عبر Gmail.'
+                                      : 'سنرسل رمز التحقق على بريدك الإلكتروني (Gmail)، ولن يتم حفظ البريد إلا بعد تأكيد الرمز بنجاح.')
+                                : 'هنبعتلك كود التحقق على بريدك الإلكتروني، ولن يتم حفظ الإيميل قبل إدخال الكود وتأكيده.',
                             icon: Icons.verified_user_outlined,
                             iconBg: AppColors.goldSoft,
                             iconColor: AppColors.navy,
@@ -495,7 +704,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
                           // Primary Submit CTA (using shared PrimaryButton component)
                           PrimaryButton(
-                            label: 'ابعت كود التأكيد',
+                            label: AuthApi.enabled &&
+                                    !storage.isNewcomerMode &&
+                                    _usePasswordLogin
+                                ? 'تسجيل الدخول'
+                                : 'ابعت كود التأكيد',
                             trailingIcon: Icons.arrow_forward_rounded,
                             backgroundColor: AppColors.terracotta,
                             onPressed: () => _submit(storage),
@@ -616,8 +829,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     // Support Link
                     GestureDetector(
                       onTap: () => AppNotifications.showSupportSheet(context),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: const Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+
                         children: [
                           Icon(
                             Icons.support_agent_outlined,
@@ -702,8 +917,10 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+
       children: [
         Icon(icon, size: 17, color: iconColor),
         const SizedBox(width: 6),

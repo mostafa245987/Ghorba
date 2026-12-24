@@ -17,7 +17,7 @@ foundation() {
   emit migrations/V00[1-4].sql
   first
   emit migrations/V00[1-4].sql
-  cat tests.sql
+  cat tests/tests.sql
 }
 case "${1:-apply}" in
   foundation) foundation ;;
@@ -30,44 +30,48 @@ case "${1:-apply}" in
     emit migrations/V00[1-4].sql
     emit migrations/V002.sql | sed "s/^SET @migration_sha=UNHEX.*/SET @migration_sha=REPEAT('x',32);/"
     ;;
-  apply) emit migrations/V00[1-9].sql migrations/V01[0-7].sql ;;
+  apply) emit migrations/V00[1-9].sql migrations/V01[0-9].sql ;;
   check|phase2|phase3|phase4|phase5|phase6)
     foundation
     emit migrations/V00[5-7].sql
     first
     emit migrations/V00[1-7].sql
-    cat tests-phase2.sql
+    cat tests/tests-phase2.sql
     if [[ $1 != phase2 ]]; then
       emit migrations/V008.sql
       first
       emit migrations/V00[1-8].sql
-      cat tests-phase3.sql
+      cat tests/tests-phase3.sql
     fi
     if [[ $1 == check || $1 == phase4 || $1 == phase5 || $1 == phase6 ]]; then
       emit migrations/V009.sql migrations/V010.sql
       first
       emit migrations/V00[1-9].sql migrations/V010.sql
-      cat tests-phase4.sql
+      cat tests/tests-phase4.sql
     fi
     if [[ $1 == check || $1 == phase5 || $1 == phase6 ]]; then
       emit migrations/V011.sql
-      cat tests-guards.sql
+      cat tests/tests-guards.sql
       emit migrations/V012.sql
       first
       emit migrations/V00[1-9].sql migrations/V01[0-2].sql
-      cat tests-phase5.sql
+      cat tests/tests-phase5.sql
     fi
     if [[ $1 == check || $1 == phase6 ]]; then
       emit migrations/V013.sql migrations/V014.sql
       first
       emit migrations/V00[1-9].sql migrations/V01[0-4].sql
-      cat tests-phase6.sql
+      cat tests/tests-phase6.sql
     fi
     if [[ $1 == check ]]; then
       emit migrations/V01[5-7].sql
       first
       emit migrations/V00[1-9].sql migrations/V01[0-7].sql
-      cat tests-phase7.sql
+      cat tests/tests-phase7.sql
+      emit migrations/V018.sql
+      emit migrations/V018.sql
+      emit migrations/V019.sql
+      emit migrations/V019.sql
     fi ;;
   *) exit 2 ;;
 esac
