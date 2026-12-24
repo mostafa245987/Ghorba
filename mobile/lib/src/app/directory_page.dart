@@ -1,3 +1,4 @@
+import 'board_page.dart' show reportButton;
 import '../data/living.dart';
 import 'living_page.dart';
 
@@ -506,6 +507,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
       ],
       Wrap(
         children: [
+          if (detail) reportButton(context, x['kind'], x['id']),
           if (!detail)
             TextButton(
               onPressed: () => m.detail(x),

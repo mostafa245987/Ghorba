@@ -154,4 +154,5 @@ export async function livingTests(t,pool,base,request,call,{user,admin}){
     await post('expenses',{...b,categoryId:'2',amount:'10.99'},'three')
     assert.equal((await get()).total,'0.30')
   })
+  return peer
 }

@@ -25,12 +25,12 @@ export async function withDatabase(run) {
       try {await pool.query('SELECT 1');break} catch(e){if(i>100||proc.exitCode!==null)throw e;await delay(200)}
     }
     let sql=''
-    for(let i=1;i<=17;i++){
+    for(let i=1;i<=18;i++){
       const data=readFileSync('../database/migrations/V'+String(i).padStart(3,'0')+'.sql')
       sql+="SET @migration_sha=UNHEX('"+createHash('sha256').update(data).digest('hex')+"');\n"+data+'\n'
     }
     execFileSync(join(bin,'mysql'),['--no-defaults','-h127.0.0.1','-P'+port,'-uroot','--default-character-set=utf8mb4','auth_test'],
-      {env:{...process.env,MYSQL_PWD:password},input:sql})
+      {env:{...process.env,MYSQL_PWD:password},input:sql+sql.slice(sql.lastIndexOf('SET @migration_sha=UNHEX('))})
     await pool.query("INSERT INTO governorates(name_ar,center) VALUES ('القاهرة',ST_GeomFromText('POINT(30 31)',4326))")
     const config={DB_PORT:String(port),DB_USER:'root',DB_PASSWORD:password,
       DB_NAME:'auth_test',DB_PUBLIC_KEY:join(dir,'data','public_key.pem')}

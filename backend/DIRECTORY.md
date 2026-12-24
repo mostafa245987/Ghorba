@@ -1,6 +1,6 @@
 # Directory and local guide
 
-Run `npm ci --ignore-scripts` and `node demo.js` in backend with the MySQL 8 tools configured as in [setup](README.md). The demo creates a disposable database, applies V001–V017 and listens on loopback only. From mobile run `flutter run -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985` on an Android emulator. Without the define the separate prototype runs. Use the existing-account tab. **Development only. Codes appear in the local server terminal. No SMS is sent.** These synthetic phone inputs select roles only in this disposable fixture. Public registration always creates a user.
+Run `npm ci --ignore-scripts` and `node demo.js` in backend with the MySQL 8 tools configured as in [setup](README.md). The demo creates a disposable database, applies V001–V018 and listens on loopback only. From mobile run `flutter run -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985` on an Android emulator. Without the define the separate prototype runs. Use the existing-account tab. **Development only. Codes appear in the local server terminal. No SMS is sent.** These synthetic phone inputs select roles only in this disposable fixture. Public registration always creates a user.
 
 | Input | Role | Walkthrough from Home |
 |---|---|---|

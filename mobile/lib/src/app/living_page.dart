@@ -1,3 +1,5 @@
+import 'board_page.dart' show reportButton;
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -139,6 +141,7 @@ class _LivingPageState extends State<LivingPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   homeInfo(x),
+                  reportButton(context, 'housing', x['id']),
                   const Text('يظهر الحي فقط لحماية الخصوصية'),
                   FilledButton(
                     onPressed: () => Navigator.pop(ctx, !x['saved']),

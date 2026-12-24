@@ -1,7 +1,7 @@
 import {pageOfTwenty} from './pagination.js'
 import express from 'express'
 import {rateLimit} from 'express-rate-limit'
-import {createHash} from 'node:crypto'
+import {create} from './create.js'
 import {authenticate,allowRoles,check,one,transaction} from './auth.js'
 import {fields,id,text,locality} from './account.js'
 
@@ -29,24 +29,6 @@ async function list(db,q,sql,args){
   const start=page(q)
   const items=await rows(db,sql+' LIMIT 21 OFFSET '+start,args)
   return pageOfTwenty(items,start)
-}
-
-// The caller holds the actor row lock. A replay returns the original reference only.
-async function create(db,user,req,operation,args,sql){
-  const key=req.get('Idempotency-Key')
-  check(key&&/^[a-zA-Z0-9._:-]{1,128}$/.test(key))
-  const hash=createHash('sha256').update(JSON.stringify(args)).digest()
-  const old=await one(db,`SELECT request_hash,response_reference FROM idempotency_requests
-    WHERE actor_user_id=? AND operation=? AND idempotency_key=? FOR UPDATE`,[user,operation,key])
-  if(old){
-    check(old.request_hash.equals(hash),409,'idempotency_conflict')
-    return {id:old.response_reference}
-  }
-  await db.execute(sql,[...args,user])
-  const {ref}=await one(db,'SELECT CAST(LAST_INSERT_ID() AS CHAR) ref')
-  await db.execute(`INSERT INTO idempotency_requests(actor_user_id,operation,idempotency_key,request_hash,
-    outcome,response_status,response_reference) VALUES(?,?,?,?,'succeeded',200,?)`,[user,operation,key,hash,ref])
-  return {id:ref}
 }
 
 const types=['apartment','studio','room','shared_room','house']

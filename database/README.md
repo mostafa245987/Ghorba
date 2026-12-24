@@ -1,3 +1,5 @@
+Current extension: [V018 review reporting and ERD](V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018.
+
 # Ghorba | Database implementation log • Phases 0–7
 
 **Local branch** `db/identity` from `26e5c1a1197bf3e665c739a3b8df0a7a2b67c847` in mostafa245987/Ghorba. No existing SQL files or pubspec.yaml found at fetched remote branch tips. The base has root main.dart, mock storage and placeholder app folders. No Flutter changes. Database-only scope. This log is an input for the final database PDF after all slices.

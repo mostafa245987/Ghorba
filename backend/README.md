@@ -8,7 +8,7 @@ Use synthetic data and a disposable local MySQL database. The server binds to lo
 
 Use the [account API reference](../docs/account-api.md) and [OpenAPI definition](../docs/account.openapi.json). The canonical server is backend/server.js. The alternative root src server and the unmounted booking/community routes are not part of this flow.
 
-From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V017, adds a synthetic Cairo and Maadi fixture, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
+From backend run `npm ci --ignore-scripts`, then `node demo.js` in a private terminal with local MySQL 8 binaries installed. This starts a new disposable schema, applies V001–V018, adds a synthetic Cairo and Maadi fixture, and launches server.js on loopback port 31985. Never use real names or phone numbers. Stop with Ctrl+C. Keep the process running while restarting the mobile app. The temporary database is discarded on shutdown.
 
 From mobile on Windows run `./tool/prepare-android.ps1` to resolve dependencies and check native plugin registration, then `flutter run -d <emulator-id> -t lib/main.dart --dart-define=GHORBA_API=http://10.0.2.2:31985`. Chrome can use `http://127.0.0.1:31985` with localhost port 7357. Android debug uses a separate .dev app ID and a local-only cleartext allowlist. Release disables cleartext. No production delivery or real SMS is configured.
 
@@ -26,7 +26,7 @@ flutter pub get
 flutter test --dart-define=GHORBA_API=http://127.0.0.1:3000
 ```
 
-The Node tests create a temporary server, random credentials and schema, apply all 17 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
+The Node tests create a temporary server, random credentials and schema, apply all 18 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
 
 ## Local API setup
 

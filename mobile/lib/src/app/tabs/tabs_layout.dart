@@ -1,3 +1,4 @@
+import '../board_page.dart';
 import '../directory_page.dart';
 import '../auth_api.dart';
 
@@ -51,12 +52,10 @@ class _TabsLayoutState extends State<TabsLayout> {
                 DirectoryPage(tab, key: ValueKey(tab))
               else
                 const SizedBox.shrink(),
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('هذا القسم غير متصل بالخادم بعد'),
-              ),
-            ),
+            if (_currentIndex == 3)
+              const BoardPage()
+            else
+              const SizedBox.shrink(),
             const AccountScreen(),
           ]
         : [
