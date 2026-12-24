@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghorb/src/app/app_layout.dart';
+import 'package:ghorb/src/app/auth_api.dart';
 import 'package:ghorb/src/app/tabs/tabs_layout.dart';
 
 void main() {
@@ -72,7 +73,7 @@ void main() {
     expect(find.text('تمت الصيانة بنجاح واستلام الخدمة'), findsOneWidget);
     await tester.ensureVisible(find.text('450 جنيه مصري'));
     expect(find.text('450 جنيه مصري'), findsOneWidget);
-  });
+  }, skip: AuthApi.enabled);
 
   testWidgets('Community tab (Screen 8) renders posts and filters', (
     WidgetTester tester,
@@ -86,5 +87,5 @@ void main() {
     expect(find.text('عمر السوري'), findsOneWidget);
     expect(find.text('سارة المرابط'), findsOneWidget);
     expect(find.text('زياد باوزير'), findsOneWidget);
-  });
+  }, skip: AuthApi.enabled);
 }

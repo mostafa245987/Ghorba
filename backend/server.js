@@ -16,7 +16,7 @@ if (env.NODE_ENV !== 'development' || !['local', 'gmail'].includes(otpMode) || !
 const deliver = otpMode === 'gmail'
   ? createGmailDeliver(env)
   : (id, code, meta) => {
-      console.log('Local test challenge', id, 'code', code, meta?.email ? `email ${meta.email}` : '')
+      console.log('Local test challenge', id, 'code', code)
     }
 const pool = createPool(env)
 await pool.query('SELECT challenge_id FROM otp_verifications LIMIT 0')

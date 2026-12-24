@@ -135,7 +135,7 @@ async function issueSession(db, userId, sessionId = null) {
 export function createApp(pool, key, deliver, origin, registerRoutes, options = {}) {
   const { requireEmail = false } = options
   check(Buffer.isBuffer(key) && key.length === 32 && typeof deliver === 'function')
-  const mac = (...parts) => createHmac('sha256', key).update(JSON.stringify(parts)).digest()
+  const mac = (...parts) => createHmac('sha256', key).update(JSON.stringify([requireEmail ? 'email-otp' : 'local-otp', ...parts])).digest()
   const app = express()
   app.disable('x-powered-by')
   app.use((req, res, next) => {
@@ -183,10 +183,14 @@ export function createApp(pool, key, deliver, origin, registerRoutes, options = 
       [challenge,user?.user_id ?? null,number,purpose,mac(challenge,number,purpose,name,governorate,mail,code)])
       if (user) {
         const storedEmail = user.email ? String(user.email).trim().toLowerCase() : ''
-        const emailMatches = !storedEmail || !mail || storedEmail === mail
+        // Email delivery must never claim an existing phone-only account.
+        // Only a recipient already bound to the account can receive its sign-in OTP.
+        const emailMatches = requireEmail
+          ? Boolean(storedEmail && mail === storedEmail)
+          : (!storedEmail || !mail || storedEmail === mail)
         return {
           send: Boolean(user.status === 'active' && user.is_phone_verified && emailMatches),
-          email: storedEmail || mail,
+          email: requireEmail ? storedEmail : (storedEmail || mail),
           purpose,
         }
       }
@@ -213,6 +217,12 @@ export function createApp(pool, key, deliver, origin, registerRoutes, options = 
         AND purpose IN ('register','login') AND open_guard=1 AND attempts<5
         AND expires_at>NOW(6) FOR UPDATE`,[challenge])
       if (!row) return null
+      if (requireEmail && row.user_id) {
+        const owner = await one(db, 'SELECT email FROM users WHERE user_id=? AND phone_number=? FOR UPDATE', [row.user_id,row.phone_number])
+        const bound = owner?.email ? String(owner.email).trim().toLowerCase() : ''
+        if (!bound || mail !== bound) return null
+      }
+      if (requireEmail && !mail) return null
       const expected = mac(challenge,row.phone_number,row.purpose,name,governorate,mail,code)
       if (!timingSafeEqual(row.code_hash,expected) || (!name && !row.user_id)) {
         await db.execute('UPDATE otp_verifications SET attempts=attempts+1 WHERE challenge_id=?',[row.challenge_id])
@@ -238,14 +248,8 @@ export function createApp(pool, key, deliver, origin, registerRoutes, options = 
         const current = await one(db,`SELECT user_id,email FROM users u WHERE user_id=? AND phone_number=?
           AND ${active} FOR UPDATE`,[id,row.phone_number])
         check(current,401,'invalid_code')
-        if (mail && !current.email) {
-          try {
-            await db.execute('UPDATE users SET email=? WHERE user_id=? AND email IS NULL',[mail,id])
-          } catch (err) {
-            if (err.code === 'ER_DUP_ENTRY') check(false, 409, 'email_in_use')
-            throw err
-          }
-        }
+        // Never bind a new email during existing-account OTP sign-in.
+        // An authenticated owner may manage their profile separately.
       }
       return issueSession(db,id)
     })
@@ -256,11 +260,16 @@ export function createApp(pool, key, deliver, origin, registerRoutes, options = 
     const { password } = req.body ?? {}
     check(typeof password === 'string' && password.length >= 8 && password.length <= 128, 400, 'weak_password')
     const hash = await hashPassword(password)
-    const [result] = await pool.execute(
-      `UPDATE users SET password_hash=? WHERE user_id=? AND status='active' AND is_phone_verified=1`,
-      [hash, req.user.user_id],
-    )
-    check(result.affectedRows, 401, 'invalid_session')
+    await transaction(pool, async db => {
+      const account = await one(db, "SELECT password_hash FROM users WHERE user_id=? AND status='active' AND is_phone_verified=1 FOR UPDATE", [req.user.user_id])
+      check(account,401,'invalid_session')
+      if (account.password_hash !== null) {
+        // This endpoint is for initial setup, not a password reset. Exact retry is safe.
+        check(await verifyPassword(password,account.password_hash),409,'password_already_set')
+        return
+      }
+      await db.execute('UPDATE users SET password_hash=? WHERE user_id=?',[hash,req.user.user_id])
+    })
     res.json({ hasPassword: true })
   })
   app.post('/auth/login', limit(20), async (req, res) => {

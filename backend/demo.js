@@ -24,9 +24,8 @@ await withDatabase(async (pool, config) => {
     SET p.location=ST_GeomFromText(CONCAT('POINT(',ST_Longitude(g.center)+0.001,' ',
       ST_Latitude(g.center)+0.002,')'),4326,'axis-order=long-lat')
     WHERE g.name_ar='القاهرة' AND ROUND(ST_Latitude(p.location),5)=30.002`)
-  const otpMode = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
-    ? (process.env.OTP_MODE || 'gmail')
-    : 'local'
+  // Never send real email merely because inherited SMTP secrets exist. Opt in explicitly.
+  const otpMode = process.env.OTP_MODE === 'gmail' ? 'gmail' : 'local'
   console.log(`OTP delivery mode: ${otpMode}`)
   const server = spawn(process.execPath, ['server.js'], {
     windowsHide: true,

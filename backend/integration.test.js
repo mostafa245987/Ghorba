@@ -1,4 +1,6 @@
 import {bookingTests} from './booking.tests.js'
+import {seedAswan} from './aswanSeed.js'
+import {readFileSync,existsSync} from 'node:fs'
 import {registerBooking} from './booking.js'
 import {communityTests} from './community.tests.js'
 import {registerCommunity} from './community.js'
@@ -219,6 +221,11 @@ test('isolated MySQL 8',async t=>{
           const [[storedPw]]=await pool.execute('SELECT password_hash FROM users WHERE phone_number=?',['+201000000019'])
           assert(storedPw.password_hash.toString('utf8').startsWith('scrypt$'))
           assert(!storedPw.password_hash.toString('utf8').includes('StrongPass123'))
+          // Exact setup retry succeeds without rotating the stored password.
+          assert.equal((await setPw('StrongPass123')).status,200)
+          assert.equal((await setPw('DifferentPass456')).status,409)
+          const [[afterRetry]]=await pool.execute('SELECT password_hash FROM users WHERE phone_number=?',['+201000000019'])
+          assert.deepEqual(afterRetry.password_hash,storedPw.password_hash)
           // Wrong password rejected
           assert.equal((await post('login',{phone:'01000000019',password:'WrongPass999'})).status,401)
           // Login with phone + password
@@ -232,6 +239,87 @@ test('isolated MySQL 8',async t=>{
         } finally {
           mailServer.close()
         }
+      })
+      await t.test('email OTP cannot claim legacy accounts, mismatched or changed recipients',async()=>{
+        const [legacy]=await pool.execute("INSERT INTO users(full_name,phone_number,governorate_id,is_phone_verified,status) SELECT ?,?,governorate_id,1,'active' FROM governorates WHERE name_ar=?",['Legacy Fixture','+201000000991',input.governorate])
+        const old={user:{user_id:String(legacy.insertId)}}
+        const sent=[]
+        const mailApp=createApp(pool,randomBytes(32),(id,code,meta)=>sent.push({id,code,meta}),origin,null,{requireEmail:true})
+        const mailServer=mailApp.listen(0,'127.0.0.1')
+        await once(mailServer,'listening')
+        try{
+          const url='http://127.0.0.1:'+mailServer.address().port+'/auth/'
+          const post=(path,body)=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+          const age=phone=>pool.execute("UPDATE otp_verifications SET created_at=created_at-INTERVAL 40 SECOND, expires_at=expires_at-INTERVAL 40 SECOND WHERE phone_number=?",[phone])
+          const number='+201000000991'
+          await age(number)
+          const foreign={phone:'01000000991',email:'unbound@example.invalid'}
+          const attempted=await post('request',foreign)
+          assert.equal(attempted.status,202)
+          const blocked=await attempted.json()
+          assert.equal(sent.length,0)
+          assert.equal((await post('verify',{...foreign,challenge:blocked.challenge,code:'000000'})).status,401)
+          const [[unbound]]=await pool.execute('SELECT email FROM users WHERE user_id=?',[old.user.user_id])
+          assert.equal(unbound.email,null)
+          // Authenticated profile enrollment is a separate operation. Use synthetic fixture only.
+          await pool.execute('UPDATE users SET email=? WHERE user_id=?',['owner@example.invalid',old.user.user_id])
+          await age(number)
+          const wrong=await post('request',foreign)
+          assert.equal(wrong.status,202)
+          assert.equal(sent.length,0)
+          await age(number)
+          const bound={phone:foreign.phone,email:'owner@example.invalid'}
+          const first=await post('request',bound)
+          assert.equal(first.status,202)
+          const firstChallenge=(await first.json()).challenge
+          assert.equal(sent.length,1)
+          assert.equal(sent[0].meta.email,bound.email)
+          // The previously delivered code cannot authorize a stale recipient after profile change.
+          await pool.execute('UPDATE users SET email=? WHERE user_id=?',['changed@example.invalid',old.user.user_id])
+          assert.equal((await post('verify',{...bound,challenge:firstChallenge,code:sent[0].code})).status,401)
+          await age(number)
+          const current={...bound,email:'changed@example.invalid'}
+          const second=await post('request',current)
+          assert.equal(second.status,202)
+          assert.equal(sent.length,2)
+          const secondChallenge=(await second.json()).challenge
+          const logged=await post('verify',{...current,challenge:secondChallenge,code:sent[1].code})
+          assert.equal(logged.status,200)
+          assert.equal((await logged.json()).user.user_id,old.user.user_id)
+        }finally{mailServer.close()}
+      })
+      await t.test('Aswan seed imports idempotently and directory returns scoped metadata',async()=>{
+        const seed=JSON.parse(readFileSync(new URL('./data/aswan_seed.json',import.meta.url),'utf8'))
+        const one=await seedAswan(pool)
+        const repeat=await seedAswan(pool)
+        assert.equal(one.insertedPlaces,seed.places.length)
+        assert.equal(repeat.insertedPlaces,0)
+        assert.equal(repeat.skippedPlaces,seed.places.length)
+        const [[count]]=await pool.execute('SELECT COUNT(*) total FROM places WHERE governorate_id=?',[one.governorateId])
+        assert.equal(Number(count.total),seed.places.length)
+        const localCodes=new Map()
+        const local=createApp(pool,randomBytes(32),(id,code)=>localCodes.set(id,code),origin,registerDirectory).listen(0,'127.0.0.1')
+        await once(local,'listening')
+        try{
+          const host='http://127.0.0.1:'+local.address().port
+          const post=(path,body)=>fetch(host+'/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+          const resident={...input,phone:'01000000992',governorate:seed.governorate_name_ar}
+          const req=await post('request',resident)
+          assert.equal(req.status,202)
+          const {challenge}=await req.json()
+          const login=await post('verify',{...resident,challenge,code:localCodes.get(challenge)})
+          assert.equal(login.status,200)
+          const active=await login.json()
+          const first=await fetch(host+'/api/v1/directory/?governorateId='+one.governorateId+'&kind=place',{headers:{Authorization:'Bearer '+active.accessToken}})
+          assert.equal(first.status,200)
+          const result=await first.json()
+          assert(result.items.length>0)
+          assert(result.items.every(p=>seed.places.some(s=>s.name_ar===p.name)))
+          assert(result.items.every(p=>typeof p.mapsUrl==='string'))
+        }finally{local.close()}
+        const imagePaths=seed.places.flatMap(p=>[p.image_url,...(p.images??[])]).filter(p=>typeof p==='string'&&p.startsWith('/media/aswan/'))
+        assert(imagePaths.length>0)
+        assert(imagePaths.every(p=>existsSync(new URL('./data/aswan_photos/'+p.slice('/media/aswan/'.length),import.meta.url))))
       })
     } finally {
       server?.close()

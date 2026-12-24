@@ -1,10 +1,10 @@
 # Mounted API endpoint inventory
 
-78 explicit method/path declarations in the canonical Express server at implementation checkpoint `cc11bab`. Auth routes use `/auth`; other modules use `/api/v1`. Parameterized paths count as one declaration, and distinct methods count separately. This is a source inventory, not an assertion that all routes were exercised by a single test run. Excludes old unmounted route drafts.
+80 explicit method/path declarations in the canonical Express server after the-newst integration. Excludes the static /media/aswan mount and the separate, unmounted tracking-backend prototype. Auth routes use `/auth`; other modules use `/api/v1`. Parameterized paths count as one declaration, and distinct methods count separately. This is a source inventory, not an assertion that all routes were exercised by a single test run. Excludes old unmounted route drafts.
 
-Role and resource rules: OTP request/verify and governorate lookup do not require an existing access token; refresh requires a valid refresh credential. Protected writes require sessions and applicable roles, ownership or administrative authority. Living requires `user`; provider management and slots require `provider`; moderation/refunds require `admin`. See the module guides for detailed payload and state rules.
+Role and resource rules: OTP request/verify, password login and governorate lookup do not require an existing access token; refresh requires a valid refresh credential. Password setup requires a valid access session; an exact first-setup retry is accepted, but overwriting a password returns 409 password_already_set. Protected writes require sessions and applicable roles, ownership or administrative authority. Living requires `user`; provider management and slots require `provider`; moderation/refunds require `admin`. See the module guides for detailed payload and state rules.
 
-## Auth (5)
+## Auth (7)
 
 Source: `backend/auth.js`
 
@@ -12,6 +12,8 @@ Source: `backend/auth.js`
 |---|---|
 | POST | `/auth/request` |
 | POST | `/auth/verify` |
+| POST | `/auth/password` |
+| POST | `/auth/login` |
 | POST | `/auth/refresh` |
 | GET | `/auth/me` |
 | POST | `/auth/logout` |
