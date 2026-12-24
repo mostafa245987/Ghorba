@@ -209,7 +209,8 @@ class _DirectoryPageState extends State<DirectoryPage> {
                         onPressed: () {
                           m.locate(m.gov);
                           m.radius = '5000';
-                          m.category = m.kind = m.query = m.availability = '';
+                          m.category = m.kind = m.query = m.availability =
+                              m.minRating = '';
                           open(widget.tab);
                         },
                         child: const Text('مسح المرشحات'),
@@ -315,7 +316,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
                 label: Text(c['name']),
                 onPressed: () {
                   m.category = c['id'];
-                  m.kind = m.query = m.availability = '';
+                  m.kind = m.query = m.availability = m.minRating = '';
                   open('explore');
                 },
               ),
@@ -359,9 +360,39 @@ class _DirectoryPageState extends State<DirectoryPage> {
             icon: const Icon(Icons.search),
             label: const Text('بحث'),
           ),
+          if (m.minRating.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: InputChip(
+                label: Text('التقييم ${m.minRating} فأكثر'),
+                deleteButtonTooltipMessage: 'مسح التقييم',
+                onDeleted: () {
+                  m.minRating = '';
+                  reload();
+                },
+              ),
+            ),
           ExpansionTile(
             title: const Text('تصفية النتائج'),
             children: [
+              const Text('الحد الأدنى للتقييم'),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final rating in ['1', '2', '3', '4', '5'])
+                    ChoiceChip(
+                      label: Text(
+                        '$rating ★',
+                        semanticsLabel: 'التقييم $rating من 5 فأكثر',
+                      ),
+                      selected: m.minRating == rating,
+                      onSelected: (selected) {
+                        m.minRating = selected ? rating : '';
+                        reload();
+                      },
+                    ),
+                ],
+              ),
               select('الحي', m.district, m.districts, (v) {
                 m.district = v;
                 reload();

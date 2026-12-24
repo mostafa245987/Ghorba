@@ -65,6 +65,14 @@ export async function directoryTests(t,pool,base,request,call){
     for(const bad of ['limit=51','sort=sql','radius=3','lat=30&lon=31&radius=50001','categoryId=999','neighborhoodId=2','q=x&q=y'])
       await api(user,'?governorateId=1&'+bad,undefined,400)
   })
+  await t.test('minimum rating excludes unrated places and providers',async()=>{
+    const all=await search()
+    assert.deepEqual(new Set(all.map(x=>x.kind)),new Set(['provider','place']))
+    assert(all.every(x=>Number(x.rating)===0))
+    assert.deepEqual(await search('&minRating=4'),[])
+    assert.deepEqual(await search('&minRating=0'),all)
+    await api(user,'?governorateId=1&minRating=6',undefined,400)
+  })
   await t.test('higher relevance wins across pages and centers expose latitude first',async()=>{
     const {items}=await api(user,'/centers')
     assert.deepEqual([items[0].lat,items[0].lon],[30,31])

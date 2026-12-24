@@ -145,6 +145,68 @@ void main() {
     await fresh.open('guide');
     expect(records(fresh.result).single['done'], 1);
   });
+  for (final tab in ['explore', 'map']) {
+    testWidgets('minimum rating applies and clears on compact RTL $tab', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final queries = <Map<String, String>>[];
+      final s = await login((r) async {
+        if (r.url.path.endsWith('/directory')) {
+          final q = r.url.queryParameters;
+          queries.add(q);
+          if (q.containsKey('minRating')) {
+            return ok({'items': []});
+          }
+          return ok({
+            'items': [place],
+            'next': 20,
+          });
+        }
+        return fake(r);
+      });
+      await tester.pumpWidget(
+        SessionScope(
+          session: s,
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: DirectoryPage(tab, key: ValueKey(tab)),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('التالي'));
+      expect(queries.last['offset'], '20');
+      await tap(find.text('تصفية النتائج'));
+      await tap(find.text('4 ★'));
+      expect(queries.last['minRating'], '4');
+      expect(queries.last['offset'], '0');
+      expect(find.text('لا توجد نتائج'), findsOneWidget);
+      expect(find.text('تجربة'), findsNothing);
+      await tap(find.byTooltip('مسح التقييم'));
+      expect(queries.last.containsKey('minRating'), isFalse);
+      expect(queries.last['offset'], '0');
+      expect(find.text('تجربة'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final role in ['user', 'provider', 'admin']) {
     testWidgets('compact RTL role controls $role and map selection', (
       tester,

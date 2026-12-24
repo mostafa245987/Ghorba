@@ -37,6 +37,7 @@ class DirectoryController extends ChangeNotifier {
       query = '',
       kind = '',
       sort = 'rank',
+      minRating = '',
       availability = '',
       radius = '5000';
   String lat = '', lon = '', view = 'home', parent = 'home', target = '';
@@ -134,6 +135,7 @@ class DirectoryController extends ChangeNotifier {
               if (query.isNotEmpty) 'q': query,
               if (category != '') 'categoryId': category,
               if (kind != '') 'kind': kind,
+              if (minRating.isNotEmpty) 'minRating': minRating,
               if (availability != '') 'availability': availability,
               'sort': map ? 'distance' : sort,
               if (map) ...{'lat': lat, 'lon': lon, 'radius': radius},
