@@ -26,7 +26,7 @@ flutter pub get
 flutter test --dart-define=GHORBA_API=http://127.0.0.1:3000
 ```
 
-The Node tests create a temporary server, random credentials and schema, apply all 18 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
+The Node tests create a temporary server, random credentials and schema, apply all 19 migrations and clean up. They include an HTTP test of server.js. The Flutter test uses a simulated HTTP client. Run these tests in the [complete mobile project](../mobile/). The [team setup notes](../docs/setup.md) cover the default mock workflow.
 
 ## Local API setup
 
@@ -39,7 +39,7 @@ bash database/emit.sh apply | mysql --default-character-set=utf8mb4 -h127.0.0.1 
 
 The emitter supplies the file checksums. Keep database files byte-identical. Do not run the database test SQL against shared data. [V019](../database/README.md) seeds the 27 governorates. Select any active governorate for registration. The disposable demo has neighborhood fixtures in Cairo only.
 
-Copy backend/.env.example to backend/.env. Use a unique local account with SELECT on governorates and neighborhoods, SELECT, INSERT and UPDATE on users and the three auth tables, SELECT and INSERT on idempotency_requests, and SELECT, INSERT, UPDATE and DELETE on user_addresses. Set DB_NAME, DB_USER, DB_PASSWORD and DB_PORT. Set DB_PUBLIC_KEY to the trusted absolute path of this local MySQL instance's public_key.pem using forward slashes. Keep the private key on the database server. Generate OTP_KEY locally with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and keep it private. Changing it invalidates pending codes. Run `npm.cmd start` inside backend. The first output line is the port.
+Copy backend/.env.example to backend/.env. For onboarding-only operation the original minimum account permissions were SELECT on governorates and neighborhoods, SELECT, INSERT and UPDATE on users and the three auth tables, SELECT and INSERT on idempotency_requests, and SELECT, INSERT, UPDATE and DELETE on user_addresses. Those grants alone do not support the full API. For the integrated educational demo prefer node demo.js, which provisions a disposable database; a persistent deployment needs a separately reviewed least-privilege grant plan for all mounted modules. Do not reuse a migration/root account in the deployed application. Set DB_NAME, DB_USER, DB_PASSWORD and DB_PORT. Set DB_PUBLIC_KEY to the trusted absolute path of this local MySQL instance's public_key.pem using forward slashes. Keep the private key on the database server. Generate OTP_KEY locally with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and keep it private. Changing it invalidates pending codes. Run `npm.cmd start` inside backend. The first output line is the port.
 
 From the repository root, open a second terminal and run the full app with the API enabled.
 

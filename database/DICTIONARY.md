@@ -1,5 +1,5 @@
 # Ghorba • physical MySQL 8.4.13 dictionary
-Generated from the V017 INFORMATION_SCHEMA export. Each table is InnoDB, Dynamic row format, utf8mb4_unicode_ci unless a field overrides it. FK rules below come from the live catalog. A dash under default means no non-null default in the catalog. Field order follows ordinal position. Full SQL bodies are in the migrations and evidence JSONL files.
+Generated from the V017 INFORMATION_SCHEMA export; updated from V018 migration DDL (precise review reporting). V019 seeds governorate data and does not change table structure. The original catalog evidence remains historical. Each table is InnoDB, Dynamic row format, utf8mb4_unicode_ci unless a field overrides it. FK rules below come from the live catalog. A dash under default means no non-null default in the catalog. Field order follows ordinal position. Full SQL bodies are in the migrations and evidence JSONL files.
 ## Identity / governorates
 | Field | Type | Nullable | Default | Attributes and collation |
 |---|---|---|---|---|
@@ -885,6 +885,7 @@ Generated from the V017 INFORMATION_SCHEMA export. Each table is InnoDB, Dynamic
 - UNIQUE BTREE booking_id (booking_id)
 - BTREE booking_id_2 (booking_id, user_id, provider_id)
 - UNIQUE BTREE PRIMARY (review_id)
+- UNIQUE BTREE uq_review_provider (review_id, provider_id) [V018]
 - BTREE provider_id (provider_id, created_at)
 - FK provider_reviews_ibfk_1 (booking_id, user_id, provider_id) → service_bookings (booking_id, user_id, provider_id) UPDATE NO ACTION, DELETE NO ACTION
 - CHECK provider_reviews_chk_1 (YES) ((`rating` between 1 and 5) and (json_type(`review_tags`) = _utf8mb4\'ARRAY\'))
@@ -1165,6 +1166,7 @@ Generated from the V017 INFORMATION_SCHEMA export. Each table is InnoDB, Dynamic
 | reviewed_at | datetime(6) | YES | — |  |
 | resolved_at | datetime(6) | YES | — |  |
 | revision | int unsigned | NO | 0 |  |
+| review_id | bigint unsigned | YES | - | V018 exact review target |
 
 - BTREE answer_id (answer_id)
 - BTREE booking_id (booking_id)
@@ -1184,6 +1186,8 @@ Generated from the V017 INFORMATION_SCHEMA export. Each table is InnoDB, Dynamic
 - FK moderation_reports_ibfk_6 (answer_id) → community_answers (answer_id) UPDATE NO ACTION, DELETE NO ACTION
 - FK moderation_reports_ibfk_7 (booking_id) → service_bookings (booking_id) UPDATE NO ACTION, DELETE NO ACTION
 - FK moderation_reports_ibfk_8 (housing_listing_id) → housing_listings (listing_id) UPDATE NO ACTION, DELETE NO ACTION
+- FK fk_report_review (review_id, provider_id) -> provider_reviews (review_id, provider_id) UPDATE NO ACTION, DELETE NO ACTION [V018; supporting index created by MySQL]
+- CHECK ck_review_context (YES) (review_id IS NULL OR provider_id IS NOT NULL) [V018]
 - CHECK moderation_reports_chk_1 (YES) (((((((`provider_id` is not null) + (`place_id` is not null)) + (`post_id` is not null)) + (`answer_id` is not null)) + (`booking_id` is not null)) + (`housing_listing_id` is not null)) = 1)
 - CHECK moderation_reports_chk_2 (YES) ((`reviewer_role` = _utf8mb4\'admin\') and regexp_like(`category`,_utf8mb4\'[^[:space:]]\') and regexp_like(`description`,_utf8mb4\'[^[:space:]]\'))
 - CHECK moderation_reports_chk_3 (YES) (((`status` = _utf8mb4\'open\') and (`revision` = 0) and (`reviewed_by_admin_id` is null) and (`reviewed_at` is null) and (`resolved_at` is null) and (`resolution_note` is null)) or ((`status` = _utf8mb4\'under_review\') and (`revision` = 1) and (`reviewed_by_admin_id` is not null) and (`reviewed_at` is not null) and (`reviewed_at` >= `created_at`) and (`resolved_at` is null) and (`resolution_note` is null)) or ((`status` in (_utf8mb4\'resolved\',_utf8mb4\'dismissed\')) and (`revision` = 2) and (`reviewed_by_admin_id` is not null) and (`reviewed_at` is not null) and (`reviewed_at` >= `created_at`) and (`resolved_at` is not null) and (`resolved_at` >= `reviewed_at`) and (`resolution_note` is not null) and regexp_like(`resolution_note`,_utf8mb4\'[^[:space:]]\')))
@@ -1191,6 +1195,7 @@ Generated from the V017 INFORMATION_SCHEMA export. Each table is InnoDB, Dynamic
 - AFTER UPDATE #1 gh_report_log
 - BEFORE INSERT #1 gh_report_start
 - BEFORE UPDATE #1 gh_report_step
+- BEFORE UPDATE gh_keep_review_target [V018; review_id is immutable]
 
 ## Audit / moderation_audit_logs
 | Field | Type | Nullable | Default | Attributes and collation |
