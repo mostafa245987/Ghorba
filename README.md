@@ -68,7 +68,7 @@ The default test run skips API-mode-only cases. The second Flutter test command 
 
 ## Acceptance and limitations
 
-See [requirements traceability](docs/requirements-traceability.md) and [mounted endpoint inventory](docs/endpoints.md). The local disposable demo uses synthetic records, no actual SMS, no real payments and no street-tile map. The 27 governorates are DB-backed reference data; neighborhood and directory examples are limited to the seeded area.
+See [requirements traceability](docs/requirements-traceability.md), [mounted endpoint inventory](docs/endpoints.md), and [final branded Android smoke evidence](docs/final-smoke/README.md). The local disposable demo uses synthetic records, no actual SMS, no real payments and no street-tile map. The 27 governorates are DB-backed reference data; neighborhood and directory examples are limited to the seeded area.
 
 ## Team workflow
 
