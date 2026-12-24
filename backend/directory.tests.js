@@ -133,4 +133,5 @@ export async function directoryTests(t,pool,base,request,call){
       assert.equal((await mine()).availability,'offline')
     }
   })
+  return {user,admin}
 }

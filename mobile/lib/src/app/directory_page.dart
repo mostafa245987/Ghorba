@@ -1,3 +1,6 @@
+import '../data/living.dart';
+import 'living_page.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -300,6 +303,20 @@ class _DirectoryPageState extends State<DirectoryPage> {
               if (m.profile['role'] == 'admin') 'moderation',
             ])
               OutlinedButton(onPressed: () => open(v), child: Text(labels[v]!)),
+            if (m.profile['role'] == 'user')
+              for (final section in livingNames.entries)
+                OutlinedButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => LivingPage(
+                        LivingRepository(m.repo.session),
+                        section.key,
+                      ),
+                    ),
+                  ),
+                  child: Text(section.value),
+                ),
           ],
         ),
       ],
