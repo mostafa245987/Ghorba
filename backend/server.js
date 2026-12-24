@@ -1,3 +1,4 @@
+import {registerDirectory} from './directory.js'
 import { registerAccount } from './account.js'
 import { createApp, createPool } from './auth.js'
 const env = process.env
@@ -7,5 +8,5 @@ const pool = createPool(env)
 await pool.query('SELECT challenge_id FROM otp_verifications LIMIT 0')
 const server = createApp(pool, Buffer.from(env.OTP_KEY,'hex'), (id,code) => {
   console.log('Local test challenge',id,'code',code)
-},env.WEB_ORIGIN,registerAccount).listen(Number(env.PORT || 3000),'127.0.0.1')
+},env.WEB_ORIGIN,(app,db)=>{registerAccount(app,db);registerDirectory(app,db)}).listen(Number(env.PORT || 3000),'127.0.0.1')
 server.on('listening',()=>console.log(server.address().port))

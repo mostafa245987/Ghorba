@@ -1,3 +1,4 @@
+import {project} from './projection.js'
 import express from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { createHash } from 'node:crypto'
@@ -157,6 +158,7 @@ export function registerAccount(app,pool) {
     await locality(db,data.governorateId,data.neighborhoodId)
     await db.execute(`UPDATE users SET full_name=?,email=?,governorate_id=?,neighborhood_id=?
       WHERE user_id=?`,[text(data.fullName,160),email,data.governorateId,data.neighborhoodId,user])
+    if ('fullName' in req.body) await project(db,user)
     return getProfile(db,user)
   }))
   api.post('/me/addresses',signedIn,write(createAddress,201))
@@ -188,3 +190,5 @@ export function registerAccount(app,pool) {
     }
   },204))
 }
+
+export {fields,id,text,locality}

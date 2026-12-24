@@ -1,3 +1,4 @@
+import {seedDirectory} from './directoryFixtures.js'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
@@ -7,6 +8,7 @@ import { withDatabase } from './testDatabase.js'
 await withDatabase(async (pool, config) => {
   await pool.query(`INSERT INTO neighborhoods(governorate_id,name_ar,center)
     VALUES (1,'المعادي',ST_GeomFromText('POINT(30 31)',4326))`)
+  await seedDirectory(pool)
   const server = spawn(process.execPath, ['server.js'], {
     windowsHide: true,
     stdio: 'inherit',

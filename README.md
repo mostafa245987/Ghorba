@@ -2,7 +2,7 @@
 
 Ghorba is an Arabic, right-to-left Flutter prototype for newcomers exploring local services. It includes registration and phone verification, home, governorate and service details, explore, community, map, booking, tracking, invoice and rating, and account screens.
 
-**The app starts in mock mode.** The optional Express and MySQL integration covers registration, login, session management, profile editing, active locations and saved addresses. The other tabs remain available as local fixtures in mock mode. Live mode opens Account and labels unconnected tabs explicitly. See the [isolated Slice 1 walkthrough](backend/README.md#slice-1-development-walkthrough). Development OTPs appear only in the server terminal. No SMS is sent.
+**The app starts in mock mode.** API mode includes phone onboarding, sessions, account and address management, home, search, a local coordinate map, saved items, the starter guide, provider listings and admin decisions. Community is still disconnected in this mode. See [account setup](backend/README.md#slice-1-development-walkthrough) and the [directory API and role walkthrough](backend/DIRECTORY.md). OTPs appear only in the development terminal. No SMS is sent.
 
 ## Start the prototype
 

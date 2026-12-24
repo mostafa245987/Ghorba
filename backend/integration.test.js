@@ -1,3 +1,5 @@
+import {directoryTests} from './directory.tests.js'
+import {registerDirectory} from './directory.js'
 import { registerAccount } from './account.js'
 import { accountTests } from './account.tests.js'
 import {test} from 'node:test'
@@ -16,6 +18,7 @@ test('isolated MySQL 8',async t=>{
       const origin='http://localhost:7357'
       const app=createApp(pool,randomBytes(32),(id,c)=>codes.set(id,c),origin,(routes,db)=>{
         registerAccount(routes,db)
+        registerDirectory(routes,db)
         routes.get('/api/v1/probe',(req,res)=>res.json({cursor:req.query.cursor}))
         routes.get('/admin',authenticate(db),allowRoles('admin'),(req,res)=>res.json({role:req.user.role}))
         routes.get('/fault',()=>{throw Error('private detail')})
@@ -135,6 +138,7 @@ test('isolated MySQL 8',async t=>{
         assert.equal((await fetch(api+'/governorates?q=Test')).status,200)
       })
       await accountTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,input)
+      await directoryTests(t,pool,'http://127.0.0.1:'+server.address().port,request,call,input)
     } finally {
       server?.close()
     }

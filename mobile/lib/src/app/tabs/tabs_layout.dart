@@ -1,3 +1,4 @@
+import '../directory_page.dart';
 import '../auth_api.dart';
 
 import 'package:flutter/material.dart';
@@ -45,13 +46,17 @@ class _TabsLayoutState extends State<TabsLayout> {
   Widget build(BuildContext context) {
     final pages = AuthApi.enabled
         ? [
-            for (var i = 0; i < 4; i++)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('هذا القسم غير متصل بالخادم بعد'),
-                ),
+            for (final (i, tab) in ['home', 'explore', 'map'].indexed)
+              if (i == _currentIndex)
+                DirectoryPage(tab, key: ValueKey(tab))
+              else
+                const SizedBox.shrink(),
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('هذا القسم غير متصل بالخادم بعد'),
               ),
+            ),
             const AccountScreen(),
           ]
         : [
