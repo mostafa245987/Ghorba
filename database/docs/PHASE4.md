@@ -1,5 +1,7 @@
 # Ghorba • Phase 4 database log
 
+> Historical phase notes. Run commands from the database directory; see [current folder layout](../README.md#folder-layout), [ERD](../erd/Ghorba.drawio), and [SQL tests](../tests/).
+
 The database slice follows d340d4da3fa2a6aeb4dccf4146a9534c2bf77fca. V001–V008 and earlier tests remain unchanged. V009 and V010 add 8 tables, 15 FKs, 17 triggers and one invoker view. Cumulative schema totals are 36 base tables, 54 foreign keys, 17 triggers and 3 views. See pages 7 and 8 of Ghorba.drawio. Blue boxes abbreviate existing entities.
 
 ## Migration and recovery
@@ -44,8 +46,8 @@ stateDiagram-v2
 MySQL Community 8.4.13 offline initialization in disposable private directories. Schema-only apply, prior 77-case Phase 3 suite, simulated lock failures (0 and NULL, error 1242) and altered checksum (1644) passed. The final cumulative suite passed twice in clean directories. Each run reapplies all ten versions and checks unchanged migration timestamps. The 45 new expected rejections bring the cumulative total to 122 per run. Successful checks cover Arabic messaging by both participants, adjacent windows, other providers sharing time, emergency booking without a reservation, cross-customer key scope, repeated booking after savepoint rollback, seat reuse after cancellation, two distinct seats, a full six-version job, protected snapshots after address edits, PIN reissue, inspection rollback restoring tracking and PIN, terminal cleanup and full fixture rollback. The last test advances the session clock 16 minutes and checks expiration and release. Earlier directory and community fixtures remain in the disposable schema.
 
 ```bash
-bash offline.sh apply lock-zero lock-null checksum phase3
-bash offline.sh check check
+bash scripts/offline.sh apply lock-zero lock-null checksum phase3
+bash scripts/offline.sh check check
 ```
 
 No connected concurrency or deadlock tests ran. The environment previously refused MySQL socket creation. Unique and locking controls were exercised sequentially. No live authorization, PIN delivery, retrieval privacy or performance benchmarks are certified.

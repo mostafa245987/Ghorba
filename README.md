@@ -2,7 +2,7 @@
 
 Ghorba is an Arabic, right-to-left Flutter application for newcomers exploring local services, with a local Express/MySQL backend and a separate offline prototype. It includes registration and phone verification, home, governorate and service details, explore, community, map, booking, tracking, invoice and rating, and account screens.
 
-**The app starts in mock mode.** Live setup requires [V019 and its 27-governorate catalog](database/README.md). The disposable demo supplies neighborhood examples for Cairo only. API mode includes phone onboarding, sessions, account and address management, home, search, a local coordinate map, saved items, the starter guide, provider listings, admin decisions, housing, reciprocal roommate matching and monthly expenses. [Community Q&A, reports and moderation](backend/COMMUNITY.md) use the live API with [V018](database/V018.md). [Booking, tracking, invoices, simulated payments, warranties and reviews](backend/BOOKING.md) use the canonical Express/MySQL API with V009–V012. See [account setup](backend/README.md#slice-1-development-walkthrough), [directory API and role walkthrough](backend/DIRECTORY.md) and [resident workflows](backend/LIVING.md). OTPs appear only in the development terminal. No SMS is sent and payments are simulated.
+**The app starts in mock mode.** Live setup requires [V019 and its 27-governorate catalog](database/README.md). The disposable demo supplies neighborhood examples for Cairo only. API mode includes phone onboarding, sessions, account and address management, home, search, a local coordinate map, saved items, the starter guide, provider listings, admin decisions, housing, reciprocal roommate matching and monthly expenses. [Community Q&A, reports and moderation](backend/COMMUNITY.md) use the live API with [V018](database/docs/V018.md). [Booking, tracking, invoices, simulated payments, warranties and reviews](backend/BOOKING.md) use the canonical Express/MySQL API with V009–V012. See [account setup](backend/README.md#slice-1-development-walkthrough), [directory API and role walkthrough](backend/DIRECTORY.md) and [resident workflows](backend/LIVING.md). OTPs appear only in the development terminal. No SMS is sent and payments are simulated.
 
 ## Run the connected app (Windows + Android emulator)
 
@@ -43,7 +43,7 @@ Run these commands from the current full-backend checkout; the earlier organized
 | --- | --- |
 | [mobile](mobile/) | Full Flutter project, six platform targets and widget tests |
 | [backend](backend/README.md) | Express REST API (auth, account, directory, living, community, booking), middleware, configuration and isolated MySQL tests |
-| [database](database/README.md) | 19 ordered migrations (V019 is reference data), SQL checks, evidence and the [editable ERD](database/Ghorba.drawio) |
+| [database](database/README.md) | 19 ordered migrations (V019 is reference data), SQL checks, evidence and the [editable ERD](database/erd/Ghorba.drawio) |
 | [docs](docs/architecture.md) | Architecture, [setup](docs/setup.md) and [contribution guide](docs/contributing.md) |
 
 On Windows without developer-mode symlinks, use `./tool/prepare-android.ps1` from mobile instead of the first `flutter pub get` for Android. It retries the desktop link error and checks secure-storage registration. For web-only setup use `dart pub get` then `flutter run --no-pub -d chrome`. Do not use --no-pub to bypass an Android setup error.

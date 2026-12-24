@@ -1,5 +1,7 @@
 # Phase 3 • Neighborhood community
 
+> Historical phase notes. Run commands from the database directory; see [current folder layout](../README.md#folder-layout), [ERD](../erd/Ghorba.drawio), and [SQL tests](../tests/).
+
 Database-only V008 follows Phase 2 commit 5f2f142092bb1f69c8efcb2a8ae33807703ab178. V001–V007 and their SQL tests are unchanged. No later migrations are included. The cumulative schema now comprises 28 tables, 39 foreign keys and two views. The sixth page of Ghorba.drawio adds the eight community foreign keys. Users and neighborhoods are shown there as abbreviated references.
 
 ## Relationships and dictionary
@@ -49,8 +51,8 @@ WHERE v.governorate_id=1 AND v.neighborhood_id=1
 Run from database/ using the offline setup in README.md. Use separate disposable directories. The full check mode builds on the synthetic records left by Phase 2 and commits its own fixtures so InnoDB FULLTEXT can read them. It does not run against an existing application schema.
 
 ```bash
-bash offline.sh apply lock-zero lock-null checksum phase2 phase2
-bash offline.sh check check
+bash scripts/offline.sh apply lock-zero lock-null checksum phase2 phase2
+bash scripts/offline.sh check check
 ```
 
 MySQL 8.4.13 offline initialization passed schema-only installation, both simulated lock failures (1242), checksum rejection (1644), two independent Phase 2 runs and two fresh cumulative runs. Each cumulative run verified unchanged migration timestamps and 77 expected SQL rejections (23 foundation + 31 directory + 23 community). Positive controls exercised five posts and six answers, emoji preservation, normalized Arabic text, two full-text lookups after commit, filtering by locality and visibility, zero counts, vote removal, answer hiding and parent hiding. A matching post from a different neighborhood is deliberately excluded. No concurrent sessions, load benchmarks, connected API or actor authorization tests ran.

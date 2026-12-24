@@ -1,16 +1,29 @@
 ## V019 · Egyptian governorates
 
+## Folder layout
+
+- **migrations/** — V001–V019, in application order; original SQL bytes and checksums are preserved.
+- **tests/** — synthetic SQL tests, benchmark, catalog and concurrency probes.
+- **scripts/** — isolated offline and catalog capture helpers.
+- **docs/** — physical data dictionary and historical phase reports.
+- **erd/** — editable Draw.io ERD (open [Ghorba.drawio](erd/Ghorba.drawio)).
+- **evidence/** — historical SQL verification evidence; not application data.
+- **emit.sh** — stable migration/test entry point; run bash database/emit.sh apply from the project root.
+
+All shell commands in the phase notes use the database directory as their working directory. The original phase counts are historical; this folder layout does not change SQL behavior.
+
+
 Run `bash database/emit.sh apply` from the repository root, piping to one authorized MySQL 8 connection as described in [backend setup](../backend/README.md). Both the normal runner and the disposable demo apply V019. Restart the demo for a new disposable database. V019 adds data only. It inserts missing Arabic names in one transaction, preserving existing IDs, points, activation flags and foreign keys. A fresh database has 27 active rows. The API sorts governorates by name. Existing custom rows and spelling variants are never deleted or renamed. The API returns active names sorted by name. Use returned IDs, not list positions.
 
 The [Egyptian State Information Service](https://sis.gov.eg/en/egypt/basic-information) reports 27 governorates and [enumerates them in the election timetable](https://sis.gov.eg/en/media-center/news/egypt-announces-timetable-of-2025-parliamentary-elections/). Coordinates come from [GeoNames Egypt](https://download.geonames.org/export/dump/EG.zip), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The migration records the GeoNames ID and city name for each PPLC/PPLA record. Coordinates are approximate administrative-capital anchors for initial map positioning, not polygon centroids, addresses or verified neighborhoods. WKT uses longitude then latitude with explicit axis order and SRID 4326. No businesses or districts are seeded by this migration. Empty districts and listings are expected outside existing fixtures.
 
-Previous extension: [V018 review reporting and ERD](V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018 and V019. The editable ERD and physical dictionary include V018; V019 is reference data only.
+Previous extension: [V018 review reporting and ERD](docs/V018.md). The original implementation log below covers V001–V017. The cumulative check now also applies and replays V018 and V019. The editable ERD and physical dictionary include V018; V019 is reference data only.
 
 # Ghorba | Database implementation log • Phases 0–7
 
 **Local branch** `db/identity` from `26e5c1a1197bf3e665c739a3b8df0a7a2b67c847` in mostafa245987/Ghorba. No existing SQL files or pubspec.yaml found at fetched remote branch tips. The base has root main.dart, mock storage and placeholder app folders. No Flutter changes. Database-only scope. This log is an input for the final database PDF after all slices.
 
-**Start here.** This cumulative package replaces the original invocation instructions. The authoritative current files are [Phase 7 acceptance](PHASE7.md), the [physical dictionary](DICTIONARY.md), and Ghorba.drawio. Earlier page counts and schemas are historical snapshots. Read [Phase 6](PHASE6.md), [Phase 5](PHASE5.md), [Phase 4](PHASE4.md), [Phase 3](PHASE3.md) and [Phase 2](PHASE2.md) for the new dictionary, design decisions and test ledger. Open Ghorba.drawio for the complete editable ERD. The original four migrations and tests.sql retain their bytes from e00d6ed19c949715195315c8bef158cf9e556d24. No migration history edits or rebuilds are needed for a clean Phase 01 schema.
+**Start here.** This cumulative package replaces the original invocation instructions. The authoritative current files are [Phase 7 acceptance](docs/PHASE7.md), the [physical dictionary](docs/DICTIONARY.md), and erd/Ghorba.drawio. Earlier page counts and schemas are historical snapshots. Read [Phase 6](docs/PHASE6.md), [Phase 5](docs/PHASE5.md), [Phase 4](docs/PHASE4.md), [Phase 3](docs/PHASE3.md) and [Phase 2](docs/PHASE2.md) for the new dictionary, design decisions and test ledger. Open erd/Ghorba.drawio for the complete editable ERD. The original four migrations and tests/tests.sql retain their bytes from e00d6ed19c949715195315c8bef158cf9e556d24. No migration history edits or rebuilds are needed for a clean Phase 01 schema.
 
 ## Phase 0–1
 
@@ -71,11 +84,11 @@ Use a non-root account and a private directory. L must be absolute, with MySQL 8
 export L=/absolute/path/to/mysql-lab
 export LD_LIBRARY_PATH="$L/local/usr/lib/x86_64-linux-gnu"
 mkdir -p -m 700 "$L/run"
-bash offline.sh lock-zero lock-null foundation foundation checksum
-bash offline.sh phase2 phase3 phase4 phase5 phase6 check check
+bash scripts/offline.sh lock-zero lock-null foundation foundation checksum
+bash scripts/offline.sh phase2 phase3 phase4 phase5 phase6 check check
 ```
 
-Each mode uses a new directory. Lock modes substitute the indicated GET_LOCK result and expect error 1242 before helper creation. The checksum control supplies an incorrect V002 digest after an initial installation and expects error 1644. Failed initialization directories from these controls are intentionally unusable. Successful modes check an extra test-only verified_slice sentinel. The phase2 mode installs V001–V004 twice, runs the original tests, upgrades through V007, reruns all seven and executes the Phase 2 fixtures. The phase3 mode continues through V008, replays all eight migrations and runs tests-phase3.sql. The phase4 mode then installs V009 and V010, replays V001–V010, and runs tests-phase4.sql with a session-only clock change. The phase5 mode continues through V011 booking guard tests, V012 financial tests and a full V001–V012 replay. The phase6 mode adds V013 and V014, replays all fourteen versions and runs tests-phase6.sql. The check mode then adds V015–V017, replays all seventeen migrations and runs tests-phase7.sql. Phases 2, 3 and 6 commit synthetic data to exercise full-text indexes. Never point these tests at existing data.
+Each mode uses a new directory. Lock modes substitute the indicated GET_LOCK result and expect error 1242 before helper creation. The checksum control supplies an incorrect V002 digest after an initial installation and expects error 1644. Failed initialization directories from these controls are intentionally unusable. Successful modes check an extra test-only verified_slice sentinel. The phase2 mode installs V001–V004 twice, runs the original tests, upgrades through V007, reruns all seven and executes the Phase 2 fixtures. The phase3 mode continues through V008, replays all eight migrations and runs tests/tests-phase3.sql. The phase4 mode then installs V009 and V010, replays V001–V010, and runs tests/tests-phase4.sql with a session-only clock change. The phase5 mode continues through V011 booking guard tests, V012 financial tests and a full V001–V012 replay. The phase6 mode adds V013 and V014, replays all fourteen versions and runs tests/tests-phase6.sql. The check mode then adds V015–V017, replays all seventeen migrations and runs tests/tests-phase7.sql. Phases 2, 3 and 6 commit synthetic data to exercise full-text indexes. Never point these tests at existing data.
 
 ### Evidence and limits
 

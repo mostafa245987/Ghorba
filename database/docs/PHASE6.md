@@ -1,5 +1,7 @@
 # Phase 6 • Housing, roommate search and personal budgets
 
+> Historical phase notes. Run commands from the database directory; see [current folder layout](../README.md#folder-layout), [ERD](../erd/Ghorba.drawio), and [SQL tests](../tests/).
+
 The database-only additions follow ee97cf24fdbd934e41727fe2425f7fe175f36fbc on db/identity. V001–V012 remain unchanged. V013–V014 add 8 tables, 11 foreign keys and four invoker views. The cumulative schema contains 53 tables, 79 FKs, 47 triggers and 9 views. The last two pages of Ghorba.drawio show the new relationships. Blue boxes abbreviate existing parents.
 
 ## V013 • Housing
@@ -58,8 +60,8 @@ GROUP BY category_id;
 Use the guarded runner and offline environment in README.md. Synthetic data only. The phase5 mode stops before V013. The check mode replays all fourteen migrations and confirms unchanged migration timestamps. Phase 6 commits synthetic rows to test InnoDB FULLTEXT after commit. It uses savepoints to test publication, visibility and budget rollback. Never execute this test stream against existing application data.
 
 ```bash
-bash offline.sh apply phase5 lock-zero lock-null checksum
-bash offline.sh check check
+bash scripts/offline.sh apply phase5 lock-zero lock-null checksum
+bash scripts/offline.sh check check
 ```
 
 MySQL Community 8.4.13 offline initialization passed schema-only installation, separate Phase 5 regression, the 0 and NULL simulated lock failures and checksum rejection. Both fresh cumulative runs passed 223 expected rejections each (184 prior + 39 new). Positive checks include Arabic text and emoji, hidden/draft/rented/expired exclusion, disabled accounts, two bounding candidates reduced to one within 500 metres, matching preference roles, paused and private profiles, a leap-day expense and sums by owner, month, year and category. February 2028 totals were EGP 21.85 for account 1 and EGP 900.30 for account 2. The first account’s food category summed exactly to EGP 0.30. These tests do not establish connected concurrency, access control, index selection, 10,000-row latency or mobile integration.

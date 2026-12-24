@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 : "${L:?Set absolute isolated MySQL laboratory directory}"
 case "${1:-}" in apply|check|benchmark) ;; *) exit 2;; esac
 d=$(mktemp -d "$L/run/accept.XXXXXX")
@@ -11,9 +11,9 @@ mkdir -m 700 "$d/export"
   echo 'CREATE DATABASE ghorba_test_a;'
   echo 'USE ghorba_test_a;'
   if [[ $1 == benchmark ]]; then bash emit.sh check; else bash emit.sh "$1"; fi
-  sed "s|__OUTPUT__|$d/export|g" catalog.sql
+  sed "s|__OUTPUT__|$d/export|g" tests/catalog.sql
   if [[ $1 == benchmark ]]; then
-    cat benchmark.sql
+    cat tests/benchmark.sql
     echo "SELECT domain_name,sample,elapsed_us,result_count FROM bench_times ORDER BY domain_name,sample INTO OUTFILE '$d/export/timings.tsv';"
   fi
   echo 'CREATE TABLE verified_slice(id INT);'

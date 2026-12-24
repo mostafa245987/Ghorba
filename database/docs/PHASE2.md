@@ -1,5 +1,7 @@
 # Database log • Phase 2
 
+> Historical phase notes. Run commands from the database directory; see [current folder layout](../README.md#folder-layout), [ERD](../erd/Ghorba.drawio), and [SQL tests](../tests/).
+
 ## Changes and relationships
 
 24 business and infrastructure tables in total, including schema_migrations. V005 adds four tables, V006 eight and V007 one. The five editable pages in Ghorba.drawio show all 31 physical foreign keys. Arrows point to parent tables. A repeated table on different pages is the same table. Labels identify the first child column. See the full declarations below for composite keys, nullability and indexes. All new tables inherit the explicit InnoDB, utf8mb4 and utf8mb4_unicode_ci conventions of the migrations.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 : "${L:?Set L to your isolated MySQL laboratory directory}"
 for mode in "$@"; do
   d=$(mktemp -d "$L/run/gh.XXXXXX")

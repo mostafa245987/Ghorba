@@ -1,6 +1,6 @@
 # Housing, roommates and monthly expenses
 
-The [Phase 7 trace](../database/PHASE7.md) maps FR-02 to V013 and FR-03 and FR-06 to V014. V016 reserves hidden housing for audited admin action. All existing migrations remain unchanged.
+The [Phase 7 trace](../database/docs/PHASE7.md) maps FR-02 to V013 and FR-03 and FR-06 to V014. V016 reserves hidden housing for audited admin action. All existing migrations remain unchanged.
 
 ## Reproduce locally
 

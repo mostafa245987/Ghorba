@@ -1,5 +1,7 @@
 # Phase 5 • Booking safeguards and simulated finance
 
+> Historical phase notes. Run commands from the database directory; see [current folder layout](../README.md#folder-layout), [ERD](../erd/Ghorba.drawio), and [SQL tests](../tests/).
+
 This database-only release follows 7d34d51baf96f61b582ba8eff21471e76774dbd4 on db/identity. V001–V010 remain byte-identical. V011 and V012 add 9 tables, 14 foreign keys, 30 triggers and two invoker views. Cumulative totals are 45 base tables, 68 foreign keys, 47 triggers and 5 views. See the last two pages of Ghorba.drawio. Foreign key arrows point to parents. Repeated boxes reference the same table.
 
 ## Execution order
@@ -7,8 +9,8 @@ This database-only release follows 7d34d51baf96f61b582ba8eff21471e76774dbd4 on d
 Use the required guarded runner in README.md. The original Phase 4 tests must run at V010. The phase4 mode stops there. The check mode next applies V011, runs independent stricter fixtures, applies V012, records applied timestamps, reruns V001–V012, checks unchanged metadata and exercises settlement. Run only in isolated disposable schemas.
 
 ```bash
-bash offline.sh apply lock-zero lock-null checksum phase4
-bash offline.sh check check
+bash scripts/offline.sh apply lock-zero lock-null checksum phase4
+bash scripts/offline.sh check check
 ```
 
 V011 records its dirty marker under the schema lock. The booking guards are installed first. A second migration helper creates the invoice tables only while the V011 marker is incomplete. Trigger creation uses IF NOT EXISTS under the same lock. A crash may leave partial DDL and helper routines. Never bypass a dirty marker. Restore a known backup or rebuild a disposable test directory. The checksum protects source history and does not audit manual trigger changes. Do not allow application writes during upgrades.

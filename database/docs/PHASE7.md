@@ -1,5 +1,7 @@
 # Ghorba • database acceptance through V017
 
+> Historical phase notes. Run commands from the database directory; see [current folder layout](../README.md#folder-layout), [ERD](../erd/Ghorba.drawio), and [SQL tests](../tests/).
+
 ## What is in this release
 
 Database only. The local db/identity branch continues from 1b1f6a66dde49235031393077b5a458333159933. Earlier migrations V001–V014 retain their original bytes. Run through emit.sh only. The current dictionary and editable diagram supersede earlier phase snapshots. Earlier implementation logs are retained to trace decisions.
@@ -52,11 +54,11 @@ V017 only imports five directory labels, slugs and icon identifiers from [the ch
 Use a fresh private laboratory with MySQL Community 8.4.13, Bash and sha256sum as in README.md. capture.sh uses a dedicated private export subdirectory per isolated run. No network or socket listener opens. MySQL creates the test data directory with insecure initialization. Never reuse these directories as running servers. Do not mix synthetic checks with deployment. The apply mode emits schema and reference rows only. A separate sentinel is created after metadata export and is excluded from totals.
 
 ```bash
-bash offline.sh lock-zero lock-null checksum phase6
-bash capture.sh apply
-bash capture.sh check
-bash capture.sh check
-bash capture.sh benchmark
+bash scripts/offline.sh lock-zero lock-null checksum phase6
+bash scripts/capture.sh apply
+bash scripts/capture.sh check
+bash scripts/capture.sh check
+bash scripts/capture.sh benchmark
 (cd evidence && sha256sum -c SHA256SUMS && sha256sum SHA256SUMS)
 ```
 
@@ -85,9 +87,9 @@ The earlier socket setup returned Operation not permitted. The two-client script
 set -euo pipefail
 bash emit.sh check | mysql --defaults-file="$TEST_CNF" --skip-reconnect ghorba_test_a
 # Session A
-mysql --defaults-file="$TEST_CNF" --skip-reconnect --unbuffered ghorba_test_a < concurrency-a.sql
+mysql --defaults-file="$TEST_CNF" --skip-reconnect --unbuffered ghorba_test_a < tests/concurrency-a.sql
 # Session B in another terminal as soon as A prints the prompt
-mysql --defaults-file="$TEST_CNF" --skip-reconnect ghorba_test_a < concurrency-b.sql
+mysql --defaults-file="$TEST_CNF" --skip-reconnect ghorba_test_a < tests/concurrency-b.sql
 ```
 
 Session A holds the report update for 20 seconds. B must block then affect zero rows. Its final assertion requires exactly one report audit. Recreate the synthetic schema for another run. This is a reproducible contention probe, not evidence for all simultaneous writes. Connected lock races, independent snapshot isolation, retry under deadlocks, simultaneous payment/refund requests and multi-client benchmarks remain unverified.
