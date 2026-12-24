@@ -13,5 +13,5 @@ const [schema]=await pool.query('SELECT 1 FROM schema_migrations WHERE version_n
 if(!schema.length)throw Error('Apply V018 before starting the API')
 const server = createApp(pool, Buffer.from(env.OTP_KEY,'hex'), (id,code) => {
   console.log('Local test challenge',id,'code',code)
-},env.WEB_ORIGIN,(app,db)=>{registerAccount(app,db);registerDirectory(app,db);registerLiving(app,db);registerCommunity(app,db);registerBooking(app,db)}).listen(Number(env.PORT || 3000),'127.0.0.1')
+},env.WEB_ORIGIN,(app,db)=>{registerAccount(app,db);registerDirectory(app,db);registerLiving(app,db);registerCommunity(app,db);registerBooking(app,db,Buffer.from(env.OTP_KEY,'hex'))}).listen(Number(env.PORT || 3000),'127.0.0.1')
 server.on('listening',()=>console.log(server.address().port))

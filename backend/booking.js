@@ -1,6 +1,6 @@
 import express from 'express'
 import {rateLimit} from 'express-rate-limit'
-import {randomBytes,randomInt,createHash,timingSafeEqual} from 'node:crypto'
+import {randomBytes,randomInt,createHmac,createHash,timingSafeEqual} from 'node:crypto'
 import {authenticate,allowRoles,check,one,transaction} from './auth.js'
 import {fields,id,text} from './account.js'
 import {pageOfTwenty} from './pagination.js'
@@ -14,8 +14,13 @@ const nonceOf=req=>{
   check(key&&/^[a-zA-Z0-9._:-]{1,128}$/.test(key),400,'invalid_key')
   return key
 }
+// DECIMAL(8,2) units times DECIMAL(10,2) EGP. Round each line as MySQL does.
+function cents(value) {
+  const [whole,fraction='']=value.split('.')
+  return BigInt(whole+fraction.padEnd(2,'0'))
+}
 const money=(v,positive=false)=>{
-  check(typeof v==='string'&&/^\d{1,8}(\.\d{1,2})?$/.test(v)&&(!positive||/[1-9]/.test(v)))
+  check(typeof v==='string'&&/^\d{1,8}(\.\d{1,2})?$/.test(v)&&(!positive||(v.split('.')[0].length<=6&&/[1-9]/.test(v))))
   return v
 }
 function integer(v,min,max){
@@ -224,32 +229,38 @@ async function changeStatus(db,user,key,b){
   return detail(db,user,booking.booking_id)
 }
 
-async function arrivalPin(db,user,key){
+function arrivalDigest(secret,id,pin) {
+  return createHmac('sha256',secret).update('ghorba:arrival:v2:'+id+':'+pin).digest()
+}
+async function arrivalPin(db,user,key,secret){
   const booking=await lockBooking(db,user,key)
   check(booking.role==='customer',403,'forbidden')
   check(booking.status==='en_route',409,'invalid_state')
   await db.execute(`UPDATE booking_pins SET invalidated_at=NOW(6)
     WHERE booking_id=? AND open_guard=1`,[booking.booking_id])
   const pin=String(randomInt(1000000)).padStart(6,'0')
-  const hash=sha(`${booking.booking_id}:${pin}`)
+  const hash=arrivalDigest(secret,booking.booking_id,pin)
   await guarded(()=>db.execute(`INSERT INTO booking_pins(booking_id,purpose,verification_pin_hash,
-    key_version,expires_at) VALUES(?,'arrival',?,1,NOW(6)+INTERVAL 10 MINUTE)`,[booking.booking_id,hash]))
+    key_version,expires_at) VALUES(?,'arrival',?,2,NOW(6)+INTERVAL 10 MINUTE)`,[booking.booking_id,hash]))
   const row=await one(db,`SELECT ${daystamp('expires_at')} expiresAt FROM booking_pins
     WHERE booking_id=? AND open_guard=1`,[booking.booking_id])
   return {pin,expiresAt:row.expiresAt}
 }
 
-async function verifyPin(db,user,key,b){
+async function verifyPin(db,user,key,b,secret){
   fields(b,['pin'])
   check(typeof b.pin==='string'&&/^\d{6}$/.test(b.pin))
   const booking=await lockBooking(db,user,key)
   check(booking.role==='technician',403,'forbidden')
   check(booking.status==='en_route',409,'invalid_state')
-  const pin=found(await one(db,`SELECT pin_id,verification_pin_hash,attempts,expires_at>NOW(6) live
+  const pin=found(await one(db,`SELECT pin_id,key_version,verification_pin_hash,attempts,expires_at>NOW(6) live
     FROM booking_pins WHERE booking_id=? AND purpose='arrival' AND open_guard=1 FOR UPDATE`,[booking.booking_id]))
   check(Number(pin.live)===1,409,'pin_expired')
   check(Number(pin.attempts)<5,429,'pin_locked')
-  const hash=sha(`${booking.booking_id}:${b.pin}`)
+  // Only pre-upgrade challenges may finish their original short lifetime.
+  check([1,2].includes(Number(pin.key_version)),409,'pin_reissue_required')
+  const hash=Number(pin.key_version)===1
+    ?sha(`${booking.booking_id}:${b.pin}`):arrivalDigest(secret,booking.booking_id,b.pin)
   if(!timingSafeEqual(pin.verification_pin_hash,hash)){
     await db.execute('UPDATE booking_pins SET attempts=attempts+1 WHERE pin_id=?',[pin.pin_id])
     return {verified:false,remaining:4-Number(pin.attempts)}
@@ -341,12 +352,15 @@ async function invoiceOfBooking(db,user,key){
 async function draftLines(db,user,key,b){
   fields(b,['lines'])
   check(Array.isArray(b.lines)&&b.lines.length<=10)
+  let subtotal=0n
   const lines=b.lines.map(line=>{
     fields(line,['type','description','quantity','unitPrice'])
     check(['labor','parts','platform_fee'].includes(line.type))
     const description=text(line.description,250)
     const quantity=money(line.quantity,true)
     const unitPrice=money(line.unitPrice)
+    subtotal+=(cents(quantity)*cents(unitPrice)+50n)/100n
+    check(subtotal<=9999999999n,400,'invoice_overflow')
     return [line.type,description,quantity,unitPrice]
   })
   const booking=await lockBooking(db,user,key)
@@ -354,6 +368,9 @@ async function draftLines(db,user,key,b){
   const invoiceId=found(await optionalInvoiceId(db,booking.booking_id))
   const invoice=found(await one(db,`SELECT issued_at FROM invoices WHERE invoice_id=? FOR UPDATE`,[invoiceId]))
   check(invoice.issued_at===null,409,'invoice_issued')
+  const inspection=await one(db,`SELECT COALESCE(SUM(line_total),0) amount FROM invoice_line_items
+    WHERE invoice_id=? AND line_type='inspection'`,[invoiceId])
+  check(subtotal+cents(String(inspection.amount))<=9999999999n,400,'invoice_overflow')
   await db.execute(`DELETE FROM invoice_line_items WHERE invoice_id=? AND line_type<>'inspection'`,[invoiceId])
   for(const [type,description,quantity,unitPrice] of lines)
     await db.execute(`INSERT INTO invoice_line_items(invoice_id,line_type,description_ar,quantity,unit_price)
@@ -486,6 +503,9 @@ async function claimWarranty(db,user,key,b){
   return {invoice:await invoiceJson(db,invoice.invoice_id)}
 }
 
+// Never publish a contact number or email from either free-text field.
+const contact=value=>typeof value==='string' &&
+  /[^\s@]+\s*@\s*[^\s@]+\.[^\s@]+|(?:\p{Nd}[\p{P}\p{Z}\p{Cf}+()\s]*){7}/u.test(value.normalize('NFKC'))
 async function createReview(db,user,key,b){
   fields(b,['rating','comment','tags'])
   integer(b.rating,1,5)
@@ -493,6 +513,7 @@ async function createReview(db,user,key,b){
   check(Array.isArray(tags)&&tags.length<=8)
   const cleanTags=tags.map(v=>text(v,60))
   const comment=b.comment==null?null:text(b.comment,1000)
+  check(!contact(comment)&&!cleanTags.some(contact),400,'private_contact')
   const booking=await lockBooking(db,user,key)
   check(booking.role==='customer',403,'forbidden')
   check(booking.status==='completed',409,'not_completed')
@@ -508,9 +529,14 @@ async function providerReviews(db,key,q){
   const provider=found(await one(db,`SELECT p.provider_id FROM service_providers p
     JOIN users u ON u.user_id=p.user_id WHERE p.provider_id=? AND p.verification_status='approved'
     AND u.status='active' AND u.is_phone_verified=1`,[id(key)]))
-  return pageOf(db,q,`SELECT review_id id,rating,review_tags tags,comment_ar comment,
+  const page=await pageOf(db,q,`SELECT review_id id,rating,review_tags tags,comment_ar comment,
     ${daystamp('created_at')} created FROM provider_reviews WHERE provider_id=?
     ORDER BY created_at DESC,review_id DESC`,[provider.provider_id])
+  for(const row of page.items){
+    if(contact(row.comment))row.comment=null
+    row.tags=Array.isArray(row.tags)?row.tags.filter(tag=>typeof tag==='string'&&!contact(tag)):[]
+  }
+  return page
 }
 
 async function providerSlots(db,key){
@@ -519,8 +545,9 @@ async function providerSlots(db,key){
     AND u.status='active' AND u.is_phone_verified=1`,[id(key)]))
   const items=await rows(db,`SELECT s.slot_id id,${daystamp('s.starts_at')} startsAt,
     ${daystamp('s.ends_at')} endsAt,s.capacity,s.status,
-    (SELECT COUNT(*) FROM slot_reservations r WHERE r.slot_id=s.slot_id AND r.live_seat IS NOT NULL) reserved
-    FROM provider_slots s WHERE s.provider_id=? AND s.status='open' AND s.ends_at>NOW(6)
+    (SELECT COUNT(*) FROM slot_reservations r WHERE r.slot_id=s.slot_id AND r.live_seat IS NOT NULL
+      AND (r.status<>'held' OR r.expires_at>NOW(6))) reserved
+    FROM provider_slots s WHERE s.provider_id=? AND s.status='open' AND s.starts_at>NOW(6)
     ORDER BY s.starts_at LIMIT 50`,[provider.provider_id])
   for(const s of items){
     s.reserved=Number(s.reserved)
@@ -533,7 +560,8 @@ async function mySlots(db,user,q){
   const profile=found(await one(db,'SELECT provider_id FROM service_providers WHERE user_id=?',[user]))
   return pageOf(db,q,`SELECT s.slot_id id,${daystamp('s.starts_at')} startsAt,
     ${daystamp('s.ends_at')} endsAt,s.capacity,s.status,
-    (SELECT COUNT(*) FROM slot_reservations r WHERE r.slot_id=s.slot_id AND r.live_seat IS NOT NULL) reserved
+    (SELECT COUNT(*) FROM slot_reservations r WHERE r.slot_id=s.slot_id AND r.live_seat IS NOT NULL
+      AND (r.status<>'held' OR r.expires_at>NOW(6))) reserved
     FROM provider_slots s WHERE s.provider_id=? ORDER BY s.starts_at DESC,s.slot_id DESC`,[profile.provider_id])
 }
 
@@ -592,7 +620,8 @@ async function adminDisputes(db,q){
   return pageOfTwenty(items,offset)
 }
 
-export function registerBooking(app,pool){
+export function registerBooking(app,pool,secret){
+  if(!Buffer.isBuffer(secret)||secret.length!==32)throw Error('Missing arrival signing key')
   const api=express.Router()
   app.use('/api/v1/booking',api)
   api.use(rateLimit({windowMs:60000,limit:180,message:{error:{code:'rate_limited'}}}),
@@ -616,8 +645,8 @@ export function registerBooking(app,pool){
   route('post','/bookings',[],(db,user,req)=>createBooking(db,user,req),['user'])
   route('get','/bookings/:id',[],(db,user,req)=>detail(db,user,req.params.id).then(found),any)
   route('put','/bookings/:id/status',[],(db,user,req)=>changeStatus(db,user,req.params.id,req.body),any)
-  route('post','/bookings/:id/arrival-pin',[],(db,user,req)=>arrivalPin(db,user,req.params.id),['user'])
-  route('post','/bookings/:id/pin',[],(db,user,req)=>verifyPin(db,user,req.params.id,req.body),['provider'])
+  route('post','/bookings/:id/arrival-pin',[],(db,user,req)=>arrivalPin(db,user,req.params.id,secret),['user'])
+  route('post','/bookings/:id/pin',[],(db,user,req)=>verifyPin(db,user,req.params.id,req.body,secret),['provider'])
   route('get','/bookings/:id/messages',['offset'],(db,user,req)=>messages(db,user,req.params.id,req.query),any)
   route('post','/bookings/:id/messages',[],(db,user,req)=>sendMessage(db,user,req.params.id,req.body),any)
   route('put','/bookings/:id/messages/read',[],(db,user,req)=>readMessages(db,user,req.params.id,req.body),any)

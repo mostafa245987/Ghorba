@@ -46,7 +46,7 @@ External evidence folder `ghorba-phase5` beside the checkout holds disposable sy
 | 01-login-customer, 02-provider-booking-entry, 03–05-booking-form* | Resident 01000000023 signs in, opens provider 26 details and fills a scheduled request |
 | 06-booking-created-detail, 08-provider-bookings | Booking GH-6A5F7925FE created as pending; provider 26 sees it in أعمالي |
 | 09-provider-slots, 10-provider-booking-detail, 11–12-provider-tracking-updated | Provider sees seeded slots, accepts, starts route and saves tracking 30.05/31.05/12 min |
-| 13-customer-tracking, 14-customer-arrival-pin | Customer sees tracking and requests one-time PIN 430206 (shown once, expires 10 min) |
+| 13-customer-tracking, 14-customer-arrival-pin | Customer sees tracking and requests one-time PIN [redacted] (shown once, expires 10 min) |
 | 15-provider-wrong-pin-error, 16-provider-inspecting-after-pin | Provider enters wrong PIN → remaining 4; correct PIN moves booking to جاري المعاينة |
 | 17-provider-completed-invoice-draft, 18–19-provider-invoice-lines*, 20–21-provider-invoice-issued | Provider completes, adds labor 30.50 and parts 15.00, keeps inspection 50.00 and issues a 95.50 invoice |
 | 22-customer-invoice-unpaid, 23-customer-payment-declined, 24-customer-invoice-paid, 25-customer-warranty-claimed | Customer simulates decline then success; invoice paid and warranty active; claim recorded |
@@ -55,3 +55,10 @@ External evidence folder `ghorba-phase5` beside the checkout holds disposable sy
 | 38-after-restart-admin-refunded, 39-customer-refunded-warranty-voided | Force-stop/relaunch restores the admin session and refunded invoice; customer sees the refunded invoice and voided warranty |
 
 A Flutter controller-lifecycle assertion found during the dispute dialog was fixed (prompt controller owned by a stateful dialog) and the APK rebuilt before the admin step. The booking, payment, dispute, refund and restart observations above are from that rebuilt APK. Messaging and provider-only slot/creation edge cases are covered by backend and Flutter tests; the manual emulator pass above focused on booking lifecycle, payment, dispute/refund and restart persistence.
+
+## Phase 6A safeguards
+
+- Public slots must start in the future. Both slot lists exclude expired holds from reserved seats. Creating a booking still locks the slot and retires expired pending bookings before assigning a seat.
+- New arrival challenges use domain-separated HMAC-SHA256 with the server OTP key and key version 2. Keep the key stable across restarts. Outstanding version 1 challenges can finish only within their original lifetime and attempt limit. Unknown versions require the resident to request a new code. Reissuing closes the previous challenge. Never record a code in evidence.
+- Quantities allow six whole digits and two fractional digits. EGP prices and totals allow eight whole digits and two fractional digits. The server rounds each product to the nearest piastre, ties up, and checks the sum including inspection before draft replacement. Invalid values return HTTP 400.
+- New review comments and tags containing recognizable phone numbers or email addresses are rejected. The public list also suppresses matching older content. Pattern checks cannot identify every disguised contact or personal detail.

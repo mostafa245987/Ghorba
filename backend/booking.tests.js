@@ -161,6 +161,7 @@ export async function bookingTests(t,pool,base,request,call,{user,admin},peer){
     const held=await createBooking(user,'hold',{slotId:slot.data.id})
     assert.equal(held.status,'pending')
     await new Promise(r=>setTimeout(r,4500))
+    assert(!(await slotList()).some(item=>item.id===slot.data.id))
     const expired=await transition(held.id,'confirmed',provider,null,409)
     assert.equal(expired.error.code,'hold_expired')
     assert.equal((await api('/bookings/'+held.id,undefined,200)).status,'pending')
@@ -173,6 +174,64 @@ export async function bookingTests(t,pool,base,request,call,{user,admin},peer){
     const rebooked=await createBooking(user,'rebook',{slotId:later.id})
     assert.equal(rebooked.status,'pending')
     assert.equal(rebooked.seatNo,1)
+  })
+
+  await t.test('expired future hold projects as free and only one competing retry wins',async()=>{
+    const slot=await newSlot(slotBody(120))
+    // Backdate just this disposable insert. The V010 triggers own the timestamps.
+    const db=await pool.getConnection()
+    try{
+      await db.query('SET timestamp=UNIX_TIMESTAMP()-1200')
+      await db.execute(`INSERT INTO service_bookings(booking_code,user_id,provider_id,technician_id,
+        provider_service_id,address_id,idempotency_key,request_hash,address_snapshot,service_snapshot,
+        inspection_fee_snapshot,issue_tags,problem_description,urgency_type,slot_id,seat_no,payment_method,
+        changed_by_user_id)
+        SELECT 'GH-EXPIRED',user_id,provider_id,technician_id,provider_service_id,address_id,'stale-hold',
+        request_hash,address_snapshot,service_snapshot,inspection_fee_snapshot,issue_tags,problem_description,
+        'scheduled',?,1,payment_method,user_id FROM service_bookings WHERE booking_id=?`,[slot.id,mainId])
+    }finally{db.destroy()}
+    assert.equal((await slotList()).find(x=>x.id===slot.id).available,1)
+    const mine=await api('/slots/mine',undefined,200,{token:provider})
+    assert.equal(Number(mine.items.find(x=>x.id===slot.id).reserved),0)
+    const both=await Promise.all([
+      raw(user,'/bookings',bookingBody({slotId:slot.id}),'POST','stale-user'),
+      raw(peer,'/bookings',bookingBody({slotId:slot.id,addressId:peerAddress}),'POST','stale-peer')
+    ])
+    assert.deepEqual(both.map(r=>r.status).sort(),[200,409])
+    assert.equal((await slotList()).find(x=>x.id===slot.id).available,0)
+    const [[old]]=await pool.query("SELECT status FROM service_bookings WHERE booking_code='GH-EXPIRED'")
+    assert.equal(old.status,'cancelled')
+  })
+
+  await t.test('legacy PIN expiry, attempt lockout and explicit reissue',async()=>{
+    const booking=await createBooking(user,'legacy-pin',{urgency:'emergency'})
+    await transition(booking.id,'confirmed')
+    await transition(booking.id,'en_route')
+    const path='/bookings/'+booking.id
+    const legacy=async expired=>{
+      const code=String(randomBytes(3).readUIntBE(0,3)%1000000).padStart(6,'0')
+      const db=await pool.getConnection()
+      try{
+        if(expired)await db.query('SET timestamp=UNIX_TIMESTAMP()-900')
+        await db.execute(`INSERT INTO booking_pins(booking_id,purpose,verification_pin_hash,key_version,expires_at)
+          VALUES(?,'arrival',?,1,NOW(6)+INTERVAL 10 MINUTE)`,
+          [booking.id,createHash('sha256').update(booking.id+':'+code).digest()])
+      }finally{db.destroy()}
+      return code
+    }
+    const stale=await legacy(true)
+    assert.equal((await api(path+'/pin',{pin:stale},409,{token:provider})).error.code,'pin_expired')
+    const issued=await api(path+'/arrival-pin',undefined,200,{token:user,method:'POST'})
+    const [[row]]=await pool.query('SELECT key_version FROM booking_pins WHERE booking_id=? AND open_guard=1',[booking.id])
+    assert.equal(Number(row.key_version),2)
+    for(let i=0;i<5;i++){
+      const wrong=issued.pin==='000000'?'111111':'000000'
+      assert.equal((await api(path+'/pin',{pin:wrong},200,{token:provider})).remaining,4-i)
+    }
+    await api(path+'/pin',{pin:issued.pin},429,{token:provider})
+    await pool.execute('UPDATE booking_pins SET invalidated_at=NOW(6) WHERE booking_id=? AND open_guard=1',[booking.id])
+    const outstanding=await legacy(false)
+    assert.equal((await api(path+'/pin',{pin:outstanding},200,{token:provider})).status,'inspecting')
   })
 
   await t.test('technician transitions, one-time arrival PIN, tracking and participant messaging',async()=>{
@@ -246,6 +305,14 @@ export async function bookingTests(t,pool,base,request,call,{user,admin},peer){
       {type:'platform_fee',description:'رسوم المنصة',quantity:'1',unitPrice:'3.00'},
     ]},200,{token:provider,method:'PUT'})
     assert.equal(updated.lines.length,4)
+    const entry=(quantity,unitPrice)=>({type:'labor',description:'حدود',quantity,unitPrice})
+    for(const lines of [
+      [entry('1000000','0.01')],[entry('0','100')],[entry('1','100000000')],
+      [entry('2','50000000.00')],[entry('1','99999949.99'),entry('0.50','0.01')],
+      [entry('1','2.345')],[entry('1e2','10')],[entry('1','-1')]
+    ])await api('/bookings/'+mainId+'/invoice/lines',{lines},400,{token:provider,method:'PUT'})
+    const unchanged=await api('/bookings/'+mainId+'/invoice',undefined,200,{token:provider})
+    assert.deepEqual(unchanged.lines,updated.lines)
     await api(`/bookings/${mainId}/invoice/issue`,undefined,403,{token:user,method:'POST'})
     const issued=await api(`/bookings/${mainId}/invoice/issue`,undefined,200,{token:provider,method:'POST'})
     assert.equal(issued.paymentStatus,'unpaid')
@@ -321,6 +388,10 @@ export async function bookingTests(t,pool,base,request,call,{user,admin},peer){
     await api(`/invoices/${invoiceId}/warranty/claim`,{},404,{token:peer})
     await api(`/bookings/${mainId}/review`,{rating:5,comment:'ممتاز',tags:['سريع']},403,{token:provider})
     await api(`/bookings/${mainId}/review`,{rating:6,tags:[]},400,{token:user})
+    for(const extra of [{comment:'example@example.invalid'},{tags:['٠١٠ ٠٠٠٠ ٠٠٢٣']}]){
+      const invalid=await api('/bookings/'+mainId+'/review',{rating:5,...extra},400,{token:user})
+      assert.equal(invalid.error.code,'private_contact')
+    }
     const review=await api(`/bookings/${mainId}/review`,{rating:5,comment:'ممتاز',tags:['سريع']},200,{token:user})
     assert.equal(review.rating,5)
     await api(`/bookings/${mainId}/review`,{rating:4,tags:[]},409,{token:user})

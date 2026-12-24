@@ -38,7 +38,7 @@ test('isolated MySQL 8',async t=>{
         registerDirectory(routes,db)
         registerLiving(routes,db)
         registerCommunity(routes,db)
-        registerBooking(routes,db)
+        registerBooking(routes,db,randomBytes(32))
         routes.get('/api/v1/probe',(req,res)=>res.json({cursor:req.query.cursor}))
         routes.get('/admin',authenticate(db),allowRoles('admin'),(req,res)=>res.json({role:req.user.role}))
         routes.get('/fault',()=>{throw Error('private detail')})
