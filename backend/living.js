@@ -1,3 +1,4 @@
+import {pageOfTwenty} from './pagination.js'
 import express from 'express'
 import {rateLimit} from 'express-rate-limit'
 import {createHash} from 'node:crypto'
@@ -27,7 +28,7 @@ function page(q){
 async function list(db,q,sql,args){
   const start=page(q)
   const items=await rows(db,sql+' LIMIT 21 OFFSET '+start,args)
-  return {items:items.slice(0,20),next:items.length>20&&start<5000?start+20:null}
+  return pageOfTwenty(items,start)
 }
 
 // The caller holds the actor row lock. A replay returns the original reference only.

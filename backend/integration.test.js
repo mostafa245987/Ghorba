@@ -1,3 +1,4 @@
+import {pageOfTwenty} from './pagination.js'
 import {livingTests} from './living.tests.js'
 import {registerLiving} from './living.js'
 import {directoryTests} from './directory.tests.js'
@@ -11,6 +12,16 @@ import {spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {createApp,authenticate,allowRoles} from './auth.js'
+
+test('living and moderation pagination respect the last valid offset',()=>{
+  const rows=Array.from({length:21},(_,i)=>i)
+  assert.equal(pageOfTwenty(rows.slice(0,20),4980).next,null)
+  assert.equal(pageOfTwenty(rows,4979).next,4999)
+  assert.deepEqual(pageOfTwenty(rows,4980),{items:rows.slice(0,20),next:5000})
+  for(let offset=4981;offset<=5000;offset++){
+    assert.equal(pageOfTwenty(rows,offset).next,null)
+  }
+})
 
 test('isolated MySQL 8',async t=>{
   await withDatabase(async (pool,config)=>{

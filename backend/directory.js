@@ -1,3 +1,4 @@
+import {pageOfTwenty} from './pagination.js'
 import {project} from './projection.js'
 import express from 'express'
 import {rateLimit} from 'express-rate-limit'
@@ -214,7 +215,7 @@ export function registerDirectory(app,pool){
     const offset=integer(q.offset??'0',5000)
     const items=await rows(db,management+` WHERE d.provider_id IS NOT NULL ORDER BY p.provider_id LIMIT 21 OFFSET ${offset}`)
     for(const item of items.slice(0,20))item.services=await services(db,item.id)
-    return {items:items.slice(0,20),next:items.length>20&&offset<5000?offset+20:null}
+    return pageOfTwenty(items,offset)
   })
   route('put','/moderation/:id',[],'admin',(db,user,q,p,b)=>decide(db,user,p.id,b))
 }
