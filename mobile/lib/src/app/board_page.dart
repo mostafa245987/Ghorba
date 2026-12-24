@@ -296,10 +296,7 @@ class _BoardPageState extends State<BoardPage> {
                   title: 'Almujtama',
                   showShare: false,
                   onProfileTap: widget.onProfileTap,
-                  action: IconButton(
-                    onPressed: m.busy ? null : () => m.load(),
-                    icon: const Icon(Icons.refresh, color: Colors.white),
-                  ),
+                  onBackTap: () => m.load(),
                 )
               : AppBar(
                   backgroundColor: AppColors.navy,
@@ -375,63 +372,117 @@ class _BoardPageState extends State<BoardPage> {
           ].join(' — '),
           items.length,
           [
-            Wrap(
-              spacing: 6,
-              children: [
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.terracotta,
-                  ),
-                  onPressed: m.districts.isEmpty
-                      ? null
-                      : () => form('سؤال جديد', 'posts', {
-                          'governorateId': m.gov,
-                          'neighborhoodId': m.district != ''
-                              ? m.district
-                              : m.districts.length == 1
-                              ? m.districts.first['id']
-                              : '',
-                          'topic': m.topic == '' ? 'general' : m.topic,
-                          'title': '',
-                        }, districts: m.districts),
-                  child: const Text('اطرح سؤالاً'),
-                ),
-                OutlinedButton(
-                  onPressed: () => go('reports'),
-                  child: const Text('السلامة وبلاغاتي'),
-                ),
-                if (m.admin)
-                  OutlinedButton(
-                    onPressed: () => go('queue'),
-                    child: const Text('مراجعة البلاغات'),
-                  ),
-              ],
-            ),
-            if (m.districts.isEmpty)
-              const Text('لا توجد أحياء نشطة. اختر محافظة أخرى.'),
-            input(
-              'بحث في الأسئلة',
-              m.query,
-              (v) => m.query = v.trim(),
-              submit: (_) => go('posts'),
-            ),
-            Wrap(
-              children: [
-                TextButton(
+            TextFormField(
+              initialValue: m.query,
+              onChanged: (v) => m.query = v.trim(),
+              onFieldSubmitted: (_) => go('posts'),
+              decoration: InputDecoration(
+                hintText: 'بحث في الأسئلة',
+                prefixIcon: IconButton(
+                  tooltip: 'بحث',
                   onPressed: () => go('posts'),
-                  child: const Text('بحث'),
+                  icon: const Icon(Icons.search),
                 ),
-                TextButton(
+                suffixIcon: IconButton(
+                  tooltip: 'مسح المرشحات',
                   onPressed: () {
                     m.topic = m.query = m.district = '';
                     go('posts');
                   },
-                  child: const Text('مسح المرشحات'),
+                  icon: const Icon(Icons.clear),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.add_circle_outline),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.terracotta,
+                    ),
+                    onPressed: m.districts.isEmpty
+                        ? null
+                        : () => form('سؤال جديد', 'posts', {
+                            'governorateId': m.gov,
+                            'neighborhoodId': m.district != ''
+                                ? m.district
+                                : m.districts.length == 1
+                                ? m.districts.first['id']
+                                : '',
+                            'topic': m.topic == '' ? 'general' : m.topic,
+                            'title': '',
+                          }, districts: m.districts),
+                    label: const Text('اطرح سؤالاً'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'السلامة وبلاغاتي',
+                  onPressed: () => go('reports'),
+                  icon: const Icon(Icons.shield_outlined),
                 ),
               ],
             ),
+            if (m.admin)
+              OutlinedButton(
+                onPressed: () => go('queue'),
+                child: const Text('مراجعة البلاغات'),
+              ),
+            if (m.districts.isEmpty)
+              const Text('لا توجد أحياء نشطة. اختر محافظة أخرى.'),
           ],
         ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(12) > 15 ? 56 : 38,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: topics.length + 1,
+            separatorBuilder: (context, index) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final key = index == 0 ? '' : topics.keys.elementAt(index - 1);
+              final label = topics[key] ?? 'الكل';
+              final icon = switch (key) {
+                'housing' => Icons.house_outlined,
+                'transport' => Icons.directions_bus_outlined,
+                'services' => Icons.build_outlined,
+                'study' => Icons.school_outlined,
+                _ => Icons.forum_outlined,
+              };
+              final active = m.topic == key;
+              return ChoiceChip(
+                avatar: Icon(
+                  icon,
+                  size: 15,
+                  color: active ? Colors.white : AppColors.navy,
+                ),
+                label: Text(label),
+                selected: active,
+                showCheckmark: false,
+                onSelected: (_) {
+                  m.topic = key;
+                  go('posts');
+                },
+                selectedColor: AppColors.navyDark,
+                backgroundColor: AppColors.surface,
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: active ? Colors.white : AppColors.textPrimary,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  side: BorderSide(
+                    color: active ? AppColors.navyDark : AppColors.border,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 14),
         ExpansionTile(
           title: const Text('المنطقة والموضوع'),
           children: [
@@ -504,49 +555,81 @@ class _BoardPageState extends State<BoardPage> {
 
   Widget card(Json x, bool post, bool detail) {
     final kind = post ? 'post' : 'answer', id = x['id'] as String;
-    return box([
-      if (post) ...[
-        Text("${topics[x['topic']] ?? x['topic']} • ${x['neighborhood']}"),
-        title(x['title']),
-      ],
-      if (x['marked'])
-        Text(
-          post ? 'مثبت' : 'اختيار المشرف',
-          style: const TextStyle(color: AppColors.terracotta),
-        ),
-      Text(x['body']),
-      Text("${x['mine'] ? 'مشاركتي • ' : ''}${x['created'].substring(0, 10)}"),
-      Wrap(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (post && !detail)
-            TextButton(
-              onPressed: () => go('posts/$id'),
-              child: Text("الإجابات (${x['answers']})"),
-            ),
-          TextButton.icon(
-            onPressed: x['mine']
-                ? null
-                : () => m.load(
-                    path: 'items/$kind/$id/vote',
-                    body: {'voted': !x['voted']},
-                  ),
-            icon: Icon(x['voted'] ? Icons.thumb_up : Icons.thumb_up_outlined),
-            label: Text("${x['voted'] ? 'تراجع' : 'مفيد'} ${x['votes']}"),
+          Row(
+            children: [
+              const CircleAvatar(
+                radius: 17,
+                backgroundColor: AppColors.surfaceMuted,
+                child: Icon(Icons.person_outline, size: 18),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "${x['mine'] ? 'مشاركتي • ' : ''}${x['created'].substring(0, 10)}",
+                  style: AppTextStyles.caption,
+                ),
+              ),
+            ],
           ),
-          if (x['mine'] && !x['marked'])
-            TextButton(
-              onPressed: () => form('تعديل', 'items/$kind/$id', {
-                'version': x['version'],
-                'body': x['body'],
-                if (post) 'title': x['title'],
-              }, method: 'PATCH'),
-              child: const Text('تعديل'),
+          const SizedBox(height: 8),
+          if (post) ...[
+            Text("${topics[x['topic']] ?? x['topic']} • ${x['neighborhood']}"),
+            title(x['title']),
+          ],
+          if (x['marked'])
+            Text(
+              post ? 'مثبت' : 'اختيار المشرف',
+              style: const TextStyle(color: AppColors.terracotta),
             ),
-          if (!x['mine']) reportButton(context, kind, id),
+          Text(x['body']),
+          const Divider(),
+          Wrap(
+            children: [
+              if (post && !detail)
+                TextButton(
+                  onPressed: () => go('posts/$id'),
+                  child: Text("الإجابات (${x['answers']})"),
+                ),
+              TextButton.icon(
+                onPressed: x['mine']
+                    ? null
+                    : () => m.load(
+                        path: 'items/$kind/$id/vote',
+                        body: {'voted': !x['voted']},
+                      ),
+                icon: Icon(
+                  x['voted'] ? Icons.thumb_up : Icons.thumb_up_outlined,
+                ),
+                label: Text("${x['voted'] ? 'تراجع' : 'مفيد'} ${x['votes']}"),
+              ),
+              if (x['mine'] && !x['marked'])
+                TextButton(
+                  onPressed: () => form('تعديل', 'items/$kind/$id', {
+                    'version': x['version'],
+                    'body': x['body'],
+                    if (post) 'title': x['title'],
+                  }, method: 'PATCH'),
+                  child: const Text('تعديل'),
+                ),
+              if (!x['mine']) reportButton(context, kind, id),
+            ],
+          ),
+          if (m.admin) moderation(kind, id, {...x, 'status': 'active'}),
         ],
       ),
-      if (m.admin) moderation(kind, id, {...x, 'status': 'active'}),
-    ]);
+    );
   }
 
   Widget moderation(String kind, String id, Json x) {
