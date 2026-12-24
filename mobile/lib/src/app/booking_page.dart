@@ -1,3 +1,6 @@
+import '../components/order_stepper.dart';
+import '../components/rating_stars.dart';
+import '../data/live_gui.dart' show liveProviderMeta, liveInt;
 import '../components/app_top_bar.dart';
 
 import 'dart:convert';
@@ -56,24 +59,24 @@ const problemTags = [
   'أخرى',
 ];
 
-String _when(Object? value) => value == null
-    ? ''
-    : value
-          .toString()
-          .replaceFirst('T', ' ')
-          .substring(
-            0,
-            value.toString().length >= 16 ? 16 : value.toString().length,
-          );
+String _local(Object? value) {
+  final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+  return date == null
+      ? ''
+      : date.toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+}
+
+String _when(Object? value) =>
+    _local(value).isEmpty ? '—' : '${_local(value)} (بتوقيت الجهاز)';
 
 num _n(Object? value) => value is num ? value : num.tryParse('$value') ?? 0;
 
 String _slotRange(Json slot) {
-  final a = slot['startsAt']?.toString() ?? '';
-  final b = slot['endsAt']?.toString() ?? '';
-  final start = a.length >= 16 ? a.substring(0, 16).replaceFirst('T', ' ') : a;
-  final end = b.length >= 16 ? b.substring(11, 16) : b;
-  return '$start — $end';
+  final start = _local(slot['startsAt']);
+  final end = _local(slot['endsAt']);
+  if (start.isEmpty || end.isEmpty) return 'موعد غير محدد';
+  final sameDay = start.substring(0, 10) == end.substring(0, 10);
+  return '$start — ${sameDay ? end.substring(11) : end} (بتوقيت الجهاز)';
 }
 
 Widget _box(List<Widget> children) => Container(
@@ -141,10 +144,14 @@ Widget _field(
   int maxLines = 1,
   int? maxLength,
   String? hint,
+  bool secret = false,
 }) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 6),
   child: TextField(
     controller: controller,
+    obscureText: secret,
+    enableSuggestions: !secret,
+    autocorrect: !secret,
     maxLines: maxLines,
     maxLength: maxLength,
     decoration: InputDecoration(
@@ -757,6 +764,7 @@ class _SlotDialogState extends State<_SlotDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Text('بتوقيت الجهاز', style: AppTextStyles.caption),
         OutlinedButton(
           onPressed: () => _pick(startTime: true),
           child: Text('البداية: ${_label(start)}'),
@@ -942,9 +950,19 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
       for (final s in openSlots)
         '${s['id']}': "${_slotRange(s)} • متاح ${s['available']}",
     };
+    final liveName = (_provider['name'] ?? widget.providerName ?? '')
+        .toString();
+    final specialty = [
+      _provider['category'],
+      _provider['neighborhood'],
+    ].whereType<String>().join(' • ');
+    final availability = liveProviderMeta(_provider);
+    final rating = _provider['rating'];
+    final reviews = liveInt(_provider['reviews']);
+    final fee = _provider['fee'] == null ? '—' : '${_provider['fee']} ج.م';
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const AppTopBar(title: 'طلب معاينة وحجز', showShare: false),
+      appBar: const AppTopBar(title: 'طلب معاينة وحجز خدمة', showShare: false),
 
       body: SafeArea(
         child: SingleChildScrollView(
@@ -955,18 +973,180 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_loading || _writing) const LinearProgressIndicator(),
-                _box([
-                  _title(widget.providerName ?? '${_provider['name'] ?? ''}'),
-                  if (_provider['category'] != null)
-                    Text(
-                      '${_provider['category']} • ${_provider['neighborhood'] ?? ''}',
+                // Step Badge Row
+                AdaptiveLine(
+                  children: [
+                    const Icon(
+                      Icons.shield_outlined,
+                      size: 14,
+                      color: AppColors.terracotta,
                     ),
-                  if (_provider['description'] != null)
-                    Text('${_provider['description']}'),
-                  Text(
-                    'رسوم المعاينة: ${_provider['fee'] ?? '—'} ج.م • الدفع التجريبي بعد إتمام الخدمة',
+                    const SizedBox(width: 5),
+                    const Text(
+                      'خطوة ٢ من ٢: تفاصيل الطلب',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.terracotta,
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.goldSoft,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: const Text(
+                        'قبل الإرسال',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navyDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text('طلب فحص وصيانة منزلية', style: AppTextStyles.h1),
+                const SizedBox(height: 14),
+                // Technician Mini Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: AppShadows.card,
                   ),
-                ]),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: AppColors.navy,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            child: const Icon(
+                              Icons.engineering_rounded,
+                              color: Colors.white,
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                AdaptiveLine(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        liveName,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    if (rating != null && reviews > 0) ...[
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        color: AppColors.gold,
+                                        size: 16,
+                                      ),
+                                      Text(
+                                        '$rating ($reviews)',
+                                        style: AppTextStyles.caption,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '🔧 $specialty',
+                                  style: AppTextStyles.bodySecondary,
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.pill,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    availability,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceWarm,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: AdaptiveLine(
+                          children: [
+                            Icon(
+                              Icons.verified_outlined,
+                              size: 18,
+                              color: AppColors.terracotta,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'رسوم الكشف والمعاينة المعتمدة',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    'الدفع محاكاة بعد إتمام الخدمة',
+                                    style: AppTextStyles.caption,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              fee,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.navyDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -989,52 +1169,17 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                     ),
                   ]),
                 _box([
+                  _title('تفاصيل المشكلة والعطل'),
                   _select(
                     'الخدمة',
                     _serviceId,
                     serviceOptions,
                     (v) => _serviceId = v,
                   ),
-                  _select(
-                    'عنوان المعاينة',
-                    _addressId,
-                    addressOptions,
-                    (v) => _addressId = v,
+                  const Text(
+                    'حدد لتجهيز المعدات',
+                    style: AppTextStyles.caption,
                   ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('موعد مجدول'),
-                        selected: _urgency == 'scheduled',
-                        onSelected: (_) =>
-                            setState(() => _urgency = 'scheduled'),
-                      ),
-                      ChoiceChip(
-                        label: const Text('طوارئ / فوري'),
-                        selected: _urgency == 'emergency',
-                        onSelected: (_) =>
-                            setState(() => _urgency = 'emergency'),
-                      ),
-                    ],
-                  ),
-                  if (_urgency == 'scheduled')
-                    openSlots.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              'لا توجد مواعيد متاحة حالياً. اختر طوارئ أو عد لاحقاً.',
-                            ),
-                          )
-                        : _select(
-                            'الموعد',
-                            _slotId,
-                            slotOptions,
-                            (v) => _slotId = v,
-                          ),
-                  _title('أوسمة المشكلة'),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
@@ -1060,7 +1205,74 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                     maxLength: 200,
                     hint: 'مثال: تسريب مياه تحت حوض المطبخ',
                   ),
-                  _title('طريقة الدفع'),
+
+                  if (serviceOptions[_serviceId] != null)
+                    Text(
+                      'التسعيرة الاسترشادية • ${serviceOptions[_serviceId]}',
+                      style: AppTextStyles.caption,
+                    ),
+                ]),
+                _box([
+                  _title('توقيت المعاينة المطلوب'),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('موعد مجدول'),
+                        selected: _urgency == 'scheduled',
+                        onSelected: (_) =>
+                            setState(() => _urgency = 'scheduled'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('طلب عاجل'),
+                        selected: _urgency == 'emergency',
+                        onSelected: (_) =>
+                            setState(() => _urgency = 'emergency'),
+                      ),
+                    ],
+                  ),
+                  if (_urgency == 'scheduled')
+                    openSlots.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              'لا توجد مواعيد متاحة حالياً. اختر طوارئ أو عد لاحقاً.',
+                            ),
+                          )
+                        : _select(
+                            'الموعد',
+                            _slotId,
+                            slotOptions,
+                            (v) => _slotId = v,
+                          ),
+
+                  if (_urgency == 'scheduled' && slotOptions[_slotId] != null)
+                    Text(
+                      slotOptions[_slotId]!,
+                      style: AppTextStyles.bodySecondary,
+                    ),
+                  if (_urgency == 'emergency')
+                    const Text(
+                      'يحتاج الطلب إلى قبول الفني. لا يوجد وقت وصول مؤكد.',
+                    ),
+                ]),
+                _box([
+                  _title('عنوان المعاينة'),
+                  _select(
+                    'عنوان المعاينة',
+                    _addressId,
+                    addressOptions,
+                    (v) => _addressId = v,
+                  ),
+
+                  if (addressOptions[_addressId] != null)
+                    Text(
+                      addressOptions[_addressId]!,
+                      style: AppTextStyles.bodySecondary,
+                    ),
+                  _field('ملاحظة للفني (اختياري)', note, maxLength: 300),
+                  _title('طريقة الدفع • محاكاة فقط'),
                   Wrap(
                     spacing: 6,
                     children: [
@@ -1072,12 +1284,32 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                         ),
                     ],
                   ),
-                  _field('ملاحظة للفني (اختياري)', note, maxLength: 300),
                 ]),
-                FilledButton(
+                _safety(
+                  'ميثاق مغترب للأمان والشفافية',
+                  'راجع بنود الفاتورة قبل الموافقة. لا تشارك كود الوصول إلا عند حضور الفني. الدفع تجريبي ولا يتطلب أي تحويل.',
+                ),
+                const SizedBox(height: 12),
+                AdaptiveLine(
+                  children: [
+                    const Text(
+                      'إجمالي رسوم المعاينة',
+                      style: AppTextStyles.caption,
+                    ),
+                    const Spacer(),
+                    Text(fee, style: AppTextStyles.h2),
+                  ],
+                ),
+                const SizedBox(height: 8),
+
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.orangeAction,
+                  ),
+                  icon: const Icon(Icons.bolt),
                   key: const Key('createBooking'),
                   onPressed: _writing || _loading ? null : _submit,
-                  child: Text(
+                  label: Text(
                     _writing ? 'جارٍ إرسال الطلب' : 'تأكيد طلب المعاينة',
                   ),
                 ),
@@ -1392,7 +1624,10 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       flexibleSpace: const CustomPaint(painter: DottedHeaderPainter()),
       backgroundColor: AppColors.navy,
       foregroundColor: Colors.white,
-      title: const Text('تفاصيل الحجز', style: TextStyle(fontSize: 16)),
+      title: Text(
+        _invoice != null ? 'الفاتورة والتقييم' : 'تتبع وصول الفني وحالة الطلب',
+        style: const TextStyle(fontSize: 16),
+      ),
       actions: [
         IconButton(
           tooltip: 'تحديث',
@@ -1428,7 +1663,80 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     final role = b['role'] as String? ?? '';
     final closed = status == 'completed' || status == 'cancelled';
     return [
+      if (status == 'completed') ...[
+        // Success Header Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: AppColors.border),
+            boxShadow: AppShadows.card,
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: AppColors.successSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.successBright,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.successSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: const Text(
+                  '• تم إكمال الطلب',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.success,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'تمت الصيانة بنجاح',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.h2,
+              ),
+              if (b['completed'] != null)
+                Text(_when(b['completed']), style: AppTextStyles.caption),
+            ],
+          ),
+        ),
+      ],
+      if (status == 'en_route' && role == 'customer') _trackingBox(b, role),
       _box([
+        Row(
+          children: [
+            const CircleAvatar(
+              backgroundColor: AppColors.navy,
+              child: Icon(Icons.engineering_rounded, color: Colors.white),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _title(
+                role == 'technician'
+                    ? 'العميل: ${b['customerName']}'
+                    : 'الفني: ${b['technicianName']}',
+              ),
+            ),
+          ],
+        ),
         Text(
           "${b['code']} • ${bookingStatusLabels[status] ?? status}",
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
@@ -1436,14 +1744,13 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
         Text(
           "${urgencyLabels[b['urgency']] ?? b['urgency']} • ${paymentMethodLabels[b['paymentMethod']] ?? b['paymentMethod']}",
         ),
-        Text('الفني: ${b['technicianName']} • العميل: ${b['customerName']}'),
+
         Text('الخدمة: ${_serviceName(b)}'),
         Text('العنوان: ${_address(b)}'),
         Text('المشكلة: ${b['problemDescription'] ?? ''}'),
         Text('رسوم المعاينة: ${b['inspectionFee']} ج.م'),
         if (b['note'] != null) Text('ملاحظة: ${b['note']}'),
         Text('أُنشئ: ${_when(b['created'])}'),
-        if (b['completed'] != null) Text('اكتمل: ${_when(b['completed'])}'),
       ]),
       if (_actionError != null)
         Padding(
@@ -1457,11 +1764,23 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           ),
         ),
       if (_writing) const LinearProgressIndicator(),
-      _box([_title('الإجراءات'), ..._actions(b, role, status, closed)]),
-      if (status == 'en_route') _trackingBox(b, role),
-      _historyBox(b),
-      _messagesBox(closed),
+      if (!closed) ...[
+        if (status == 'en_route' && role == 'customer')
+          _safety(
+            'كود الأمان',
+            'تحقق من هوية الفني عند الباب قبل إعطائه كود الوصول. لا ترسله في المحادثة.',
+          ),
+        _box([_title('الإجراءات'), ..._actions(b, role, status, closed)]),
+        if (status == 'en_route' && role == 'technician') _trackingBox(b, role),
+        _progress(status),
+        _messagesBox(false),
+        _safety(
+          'التكلفة والحماية',
+          'رسوم المعاينة ${b['inspectionFee']} ج.م. راجع الفاتورة عند اكتمال الإصلاح. كل المدفوعات محاكاة فقط.',
+        ),
+      ],
       if (_invoice != null) ..._invoiceWidgets(_invoice!, role),
+
       if (role == 'customer' && status == 'completed')
         _box([
           _title('تقييم الخدمة'),
@@ -1475,6 +1794,8 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
             ],
           ),
         ]),
+      if (closed) _messagesBox(true),
+      _historyBox(b),
     ];
   }
 
@@ -1494,6 +1815,43 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' — ');
     }
     return '';
+  }
+
+  Widget _progress(String status) {
+    const steps = [
+      OrderStepData(
+        title: 'بانتظار القبول',
+        subtitle: 'أُرسل الطلب إلى الفني',
+        icon: Icons.schedule,
+      ),
+      OrderStepData(
+        title: 'تأكيد الطلب',
+        subtitle: 'قبول الحجز من الفني',
+        icon: Icons.event_available,
+      ),
+      OrderStepData(
+        title: 'الفني في الطريق',
+        subtitle: 'تتبع آخر تحديث للوصول',
+        icon: Icons.two_wheeler,
+      ),
+      OrderStepData(
+        title: 'المعاينة وتحديد التكلفة',
+        subtitle: 'فحص العطل بعد التحقق من كود الوصول',
+        icon: Icons.search,
+      ),
+      OrderStepData(
+        title: 'إتمام الإصلاح',
+        subtitle: 'إصلاح العطل ثم مراجعة الفاتورة',
+        icon: Icons.handyman_outlined,
+      ),
+    ];
+    return _box([
+      _title('مراحل تنفيذ الطلب'),
+      OrderStepper(
+        activeIndex: bookingStatusLabels.keys.toList().indexOf(status),
+        steps: steps,
+      ),
+    ]);
   }
 
   List<Widget> _actions(Json b, String role, String status, bool closed) {
@@ -1562,7 +1920,12 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: _field('كود وصول العميل', pinCtrl, maxLength: 6),
+                  child: _field(
+                    'كود وصول العميل',
+                    pinCtrl,
+                    maxLength: 6,
+                    secret: true,
+                  ),
                 ),
                 const SizedBox(width: 6),
                 FilledButton(
@@ -1623,7 +1986,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       ]);
     }
     return _box([
-      _title('تتبع الفني'),
+      _title('تتبع وصول الفني'),
       if (_tracking == null) ...[
         const Text('لم يرسل الفني موقعه بعد.'),
         Wrap(
@@ -1635,11 +1998,29 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           ],
         ),
       ] else ...[
-        Text(
-          "موقع الفني: ${_tracking!['lat']} ، ${_tracking!['lon']}",
-          textDirection: TextDirection.ltr,
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.navy,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: Column(
+            children: [
+              const Icon(Icons.two_wheeler, color: AppColors.gold, size: 38),
+              if (_tracking!['etaMinutes'] != null)
+                Text(
+                  "الوصول المتوقع خلال ${_tracking!['etaMinutes']} دقيقة",
+                  style: AppTextStyles.h3.copyWith(color: Colors.white),
+                ),
+              if (_tracking!['lat'] != null && _tracking!['lon'] != null)
+                Text(
+                  "آخر إحداثيات الفني • ${_tracking!['lat']} ، ${_tracking!['lon']}",
+                  style: const TextStyle(color: Colors.white70),
+                ),
+            ],
+          ),
         ),
-        Text("الوصول المتوقع خلال ${_tracking!['etaMinutes']} دقيقة"),
+
         if (_tracking!['updated'] != null)
           Text('آخر تحديث: ${_when(_tracking!['updated'])}'),
       ],
@@ -1785,48 +2166,100 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     }
     return [
       _box([
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.navy,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.receipt_long, color: AppColors.gold),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'الفاتورة ${inv['number']}',
-                  style: AppTextStyles.h3.copyWith(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
+        Row(
+          children: [
+            const Icon(
+              Icons.receipt_long_outlined,
+              color: AppColors.terracotta,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: _title('الفاتورة الرقمية المفصلة')),
+          ],
+        ),
+        Text(
+          '${inv['number']}',
+          textDirection: TextDirection.ltr,
+          style: AppTextStyles.caption,
         ),
         const Divider(),
+
         Text('الحالة: $statusLabel'),
+        for (final line in lines)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: AdaptiveLine(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${line['description']}', style: AppTextStyles.h3),
+                      Text(
+                        "${lineTypeLabels[line['type']] ?? line['type']} • ${line['quantity']} × ${line['unitPrice']}",
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
+                  ),
+                ),
+                Text("${line['total']} ج.م", style: AppTextStyles.h3),
+              ],
+            ),
+          ),
         if (isDraft)
           const Text('مسودة قابلة للتعديل. تُحسب المبالغ النهائية عند الإصدار.')
         else ...[
-          Text(
-            'المعاينة: ${inv['inspection']} • أجرة اليد: ${inv['labor']} • قطع الغيار: ${inv['parts']}',
-          ),
-          Text(
-            'رسوم المنصة: ${inv['platformFee']} • الخصم: ${inv['discount']}',
-          ),
-          Text(
-            'الإجمالي: ${inv['total']} ج.م',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
-          ),
+          if (inv['discount'] != null) Text("الخصم: ${inv['discount']} ج.م"),
           if (inv['issued'] != null)
-            Text('تاريخ الإصدار: ${_when(inv['issued'])}'),
-        ],
-        const SizedBox(height: 6),
-        for (final l in lines)
-          Text(
-            "${lineTypeLabels[l['type']] ?? l['type']}: ${l['description']} • ${l['quantity']} × ${l['unitPrice']} = ${l['total']} ج.م",
+            Text(
+              "تاريخ الإصدار: ${_when(inv['issued'])}",
+              style: AppTextStyles.caption,
+            ),
+          const SizedBox(height: 12), // Total Invoice Dark Navy Card
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.navyDark,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'إجمالي الفاتورة النهائي',
+                        style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        '${inv['total']} ج.م',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: AppColors.orangeAction,
+                  ),
+                ),
+              ],
+            ),
           ),
+        ],
+
         if (payments.isNotEmpty) ...[
           const Divider(),
           const Text(
@@ -1842,16 +2275,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
                   : 'دفع'} • ${p['amount']} ج.م • ${p['result'] == 'succeeded' ? 'ناجح' : 'مرفوض'} • ${_when(p['created'])}",
             ),
         ],
-        if (warranty != null) ...[
-          const Divider(),
-          Text(
-            "الضمان: ${warrantyStatusLabels[warranty['status']] ?? warranty['status']} • ${warranty['code']}",
-          ),
-          if (warranty['expiresAt'] != null)
-            Text('ينتهي: ${_when(warranty['expiresAt'])}'),
-          if (warranty['claimedAt'] != null)
-            Text('المطالبة: ${_when(warranty['claimedAt'])}'),
-        ],
+
         if (dispute != null) ...[
           const Divider(),
           Text(
@@ -1877,6 +2301,78 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           Wrap(spacing: 6, runSpacing: 6, children: actions),
         ],
       ]),
+      if (warranty != null)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.goldSoft.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: AppColors.goldBorder, width: 1.4),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.gold,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: const Icon(
+                      Icons.verified_user_outlined,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'مظلة حماية المغترب',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        Text(
+                          '${warrantyStatusLabels[warranty['status']] ?? warranty['status']} • ${warranty['code']}',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.navyDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (warranty['expiresAt'] != null)
+                      Text('ينتهي: ${_when(warranty['expiresAt'])}'),
+                    if (warranty['claimedAt'] != null)
+                      Text('المطالبة: ${_when(warranty['claimedAt'])}'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
     ];
   }
 }
@@ -1941,9 +2437,9 @@ class _LinesDialogState extends State<_LinesDialog> {
       final u = r.unitPrice.text.trim();
       if (d.isEmpty && u.isEmpty) continue;
       if (d.isEmpty ||
-          !price.hasMatch(q) ||
+          !RegExp(r'^\d{1,6}(\.\d{1,2})?$').hasMatch(q) ||
           !price.hasMatch(u) ||
-          double.parse(q) <= 0) {
+          !RegExp('[1-9]').hasMatch(q)) {
         setState(() => error = 'أكمل وصف وكمية وسعراً صحيحاً لكل بند');
         return;
       }
@@ -2043,7 +2539,7 @@ class _ReviewDialog extends StatefulWidget {
 
 class _ReviewDialogState extends State<_ReviewDialog> {
   final comment = TextEditingController();
-  int rating = 5;
+  int rating = 0;
   @override
   void dispose() {
     comment.dispose();
@@ -2058,9 +2554,22 @@ class _ReviewDialogState extends State<_ReviewDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _select('التقييم', '$rating', {
-          for (var i = 1; i <= 5; i++) '$i': '$i من 5',
-        }, (v) => setState(() => rating = int.parse(v))),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: RatingStars(
+            rating: rating,
+            onChanged: (value) => setState(() => rating = value),
+          ),
+        ),
+        Text(
+          rating == 0 ? 'اختر عدد النجوم' : '$rating من 5',
+          textAlign: TextAlign.center,
+        ),
+        const Text(
+          'التقييم علني. لا تكتب رقم هاتف أو بريداً إلكترونياً.',
+          style: AppTextStyles.caption,
+        ),
+
         _field('تعليق (اختياري)', comment, maxLines: 3, maxLength: 1000),
       ],
     ),
@@ -2070,16 +2579,43 @@ class _ReviewDialogState extends State<_ReviewDialog> {
         child: const Text('إلغاء'),
       ),
       FilledButton(
-        onPressed: () {
-          final c = comment.text.trim();
-          Navigator.pop(context, {
-            'rating': rating,
-            'comment': c.isEmpty ? null : c,
-            'tags': <String>[],
-          });
-        },
+        onPressed: rating == 0
+            ? null
+            : () {
+                final c = comment.text.trim();
+                Navigator.pop(context, {
+                  'rating': rating,
+                  'comment': c.isEmpty ? null : c,
+                  'tags': <String>[],
+                });
+              },
         child: const Text('إرسال التقييم'),
       ),
     ],
   );
 }
+
+Widget _safety(String title, String body) => Container(
+  padding: const EdgeInsets.all(14),
+  decoration: BoxDecoration(
+    color: AppColors.goldSoft,
+    borderRadius: BorderRadius.circular(AppRadius.lg),
+    border: Border.all(color: AppColors.goldBorder),
+  ),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Icon(Icons.verified_user_outlined, color: AppColors.terracotta),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: AppTextStyles.h3),
+            Text(body, style: AppTextStyles.bodySecondary),
+          ],
+        ),
+      ),
+    ],
+  ),
+);
