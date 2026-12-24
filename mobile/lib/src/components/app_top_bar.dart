@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../styles/global.dart';
 import 'share_button.dart';
 
@@ -26,6 +27,7 @@ class DottedHeaderPainter extends CustomPainter {
 /// Shared dark navy top app bar across detail, OTP, booking, tracking, and invoice screens.
 class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
+  final Widget? action;
   final String? shareLabel;
   final bool showShare;
   final bool showSpeedometer;
@@ -34,6 +36,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   const AppTopBar({
     super.key,
+    this.action,
     required this.title,
     this.shareLabel,
     this.showShare = true,
@@ -89,31 +92,33 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
                         size: 20,
                       ),
                     ),
-                  if (showShare)
-                    ShareButton(shareLabel: shareLabel ?? title),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: InkWell(
-                      onTap: onProfileTap,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: AppColors.navyDark,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.16),
+                  if (showShare) ShareButton(shareLabel: shareLabel ?? title),
+                  if (action != null)
+                    action!
+                  else
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: InkWell(
+                        onTap: onProfileTap,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.navyDark,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.16),
+                            ),
                           ),
-                        ),
-                        child: const Icon(
-                          Icons.person_outline_rounded,
-                          color: Colors.white,
-                          size: 18,
+                          child: const Icon(
+                            Icons.person_outline_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

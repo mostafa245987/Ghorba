@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 
@@ -7,10 +8,20 @@ class TechnicianCard extends StatelessWidget {
   final TechnicianProfile technician;
   final VoidCallback onInspectTap;
 
+  /// Exact fee text from a live API record (keeps fractional EGP).
+  final String? feeText;
+
+  /// Live availability/status text and icon shown instead of a fake ETA.
+  final String? metaText;
+  final IconData? metaIcon;
+
   const TechnicianCard({
     super.key,
     required this.technician,
     required this.onInspectTap,
+    this.feeText,
+    this.metaText,
+    this.metaIcon,
   });
 
   @override
@@ -48,7 +59,7 @@ class TechnicianCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    AdaptiveLine(
                       children: [
                         Expanded(
                           child: Text(
@@ -71,9 +82,9 @@ class TechnicianCard extends StatelessWidget {
                             color: AppColors.dangerSoft,
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
-                          child: const Text(
-                            'طوارئ فورية',
-                            style: TextStyle(
+                          child: Text(
+                            metaText == null ? 'طوارئ فورية' : 'معتمد',
+                            style: const TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               color: AppColors.terracotta,
@@ -90,7 +101,7 @@ class TechnicianCard extends StatelessWidget {
                       style: AppTextStyles.bodySecondary,
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    AdaptiveLine(
                       children: [
                         const Icon(
                           Icons.star_rounded,
@@ -99,7 +110,7 @@ class TechnicianCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 3),
                         Text(
-                          '${technician.rating}',
+                          technician.rating?.toString() ?? '—',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -108,24 +119,30 @@ class TechnicianCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          '(${technician.jobsCount} عمل منجز)',
+                          technician.reviewsCount == null
+                              ? ''
+                              : '(${technician.reviewsCount} تقييم)',
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.textMuted,
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Icon(
-                          Icons.schedule_rounded,
+                        Icon(
+                          metaIcon ?? Icons.schedule_rounded,
                           size: 13,
                           color: AppColors.textMuted,
                         ),
                         const SizedBox(width: 3),
-                        Text(
-                          'وصول خلال ٢٥ دقيقة',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
+                        Flexible(
+                          child: Text(
+                            metaText ?? 'وصول خلال ${technician.etaMinutes}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -138,7 +155,7 @@ class TechnicianCard extends StatelessWidget {
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 10),
-          Row(
+          AdaptiveLine(
             children: [
               const Icon(
                 Icons.verified_outlined,
@@ -157,7 +174,7 @@ class TechnicianCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '١٢٠ ج.م',
+                feeText ?? '${technician.inspectionFee} ج.م',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w900,
@@ -178,9 +195,12 @@ class TechnicianCard extends StatelessWidget {
                   ),
                 ),
                 icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text(
-                  'معاينة مباشرة',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                label: Text(
+                  metaText == null ? 'معاينة مباشرة' : 'التفاصيل',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],

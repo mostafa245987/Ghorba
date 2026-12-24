@@ -1,3 +1,5 @@
+import '../components/app_top_bar.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -56,13 +58,15 @@ const problemTags = [
 
 String _when(Object? value) => value == null
     ? ''
-    : value.toString().replaceFirst('T', ' ').substring(
-        0,
-        value.toString().length >= 16 ? 16 : value.toString().length,
-      );
+    : value
+          .toString()
+          .replaceFirst('T', ' ')
+          .substring(
+            0,
+            value.toString().length >= 16 ? 16 : value.toString().length,
+          );
 
-num _n(Object? value) =>
-    value is num ? value : num.tryParse('$value') ?? 0;
+num _n(Object? value) => value is num ? value : num.tryParse('$value') ?? 0;
 
 String _slotRange(Json slot) {
   final a = slot['startsAt']?.toString() ?? '';
@@ -72,8 +76,14 @@ String _slotRange(Json slot) {
   return '$start — $end';
 }
 
-Widget _box(List<Widget> children) => Card(
-  color: Colors.white,
+Widget _box(List<Widget> children) => Container(
+  decoration: BoxDecoration(
+    color: AppColors.surface,
+    borderRadius: BorderRadius.circular(AppRadius.xl),
+    boxShadow: AppShadows.card,
+    border: Border.all(color: AppColors.border),
+  ),
+
   margin: const EdgeInsets.symmetric(vertical: 6),
   child: Padding(
     padding: const EdgeInsets.all(12),
@@ -411,6 +421,7 @@ class _BookingPageState extends State<BookingPage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
     appBar: AppBar(
+      flexibleSpace: const CustomPaint(painter: DottedHeaderPainter()),
       backgroundColor: AppColors.navy,
       foregroundColor: Colors.white,
       title: const Text('الحجوزات والمدفوعات', style: TextStyle(fontSize: 16)),
@@ -431,10 +442,7 @@ class _BookingPageState extends State<BookingPage> {
           children: [
             if (_busy || _writing) const LinearProgressIndicator(),
             if (_error != null) ...[
-              Text(
-                _error!,
-                style: const TextStyle(color: AppColors.danger),
-              ),
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
               FilledButton(
                 onPressed: _busy ? null : () => _load(),
                 child: const Text('إعادة المحاولة'),
@@ -491,11 +499,13 @@ class _BookingPageState extends State<BookingPage> {
           includeEmpty: true,
         ),
       if (_section == 'disputes')
-        _select('حالة النزاع', _filter, {
-          'open': 'مفتوح',
-          'resolved': 'محلول',
-          'dismissed': 'مرفوض',
-        }, (v) => _load(filter: v), includeEmpty: true),
+        _select(
+          'حالة النزاع',
+          _filter,
+          {'open': 'مفتوح', 'resolved': 'محلول', 'dismissed': 'مرفوض'},
+          (v) => _load(filter: v),
+          includeEmpty: true,
+        ),
       if (_section == 'bookings') ..._bookingList(items),
       if (_section == 'slots') ..._slotList(items),
       if (_section == 'invoices') ..._invoices(items),
@@ -519,7 +529,9 @@ class _BookingPageState extends State<BookingPage> {
             "${x['code']} • ${bookingStatusLabels[x['status']] ?? x['status']}",
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
-          Text('${urgencyLabels[x['urgency']] ?? x['urgency']} • ${_when(x['created'])}'),
+          Text(
+            '${urgencyLabels[x['urgency']] ?? x['urgency']} • ${_when(x['created'])}',
+          ),
           if (_role == 'provider')
             Text('العميل: ${x['customerName']}')
           else
@@ -533,7 +545,8 @@ class _BookingPageState extends State<BookingPage> {
                   await Navigator.push<void>(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => BookingDetailPage(bookingId: '${x['id']}'),
+                      builder: (_) =>
+                          BookingDetailPage(bookingId: '${x['id']}'),
                     ),
                   );
                   if (mounted) await _load();
@@ -604,7 +617,8 @@ class _BookingPageState extends State<BookingPage> {
                   await Navigator.push<void>(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => BookingDetailPage(bookingId: '${i['bookingId']}'),
+                      builder: (_) =>
+                          BookingDetailPage(bookingId: '${i['bookingId']}'),
                     ),
                   );
                   if (mounted) await _load();
@@ -681,8 +695,7 @@ class _SlotDialogState extends State<_SlotDialog> {
   String _label(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-  String _iso(DateTime d) =>
-      '${d.toUtc().toIso8601String().substring(0, 19)}Z';
+  String _iso(DateTime d) => '${d.toUtc().toIso8601String().substring(0, 19)}Z';
 
   Future<void> _pick({required bool startTime}) async {
     final current = startTime ? start : end;
@@ -698,7 +711,13 @@ class _SlotDialogState extends State<_SlotDialog> {
       initialTime: TimeOfDay.fromDateTime(current),
     );
     if (time == null || !mounted) return;
-    final picked = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    final picked = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
     setState(() {
       if (startTime) {
         start = picked;
@@ -875,7 +894,9 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
   Future<void> _submit() async {
     if (_writing || _loading) return;
     final payload = _payload();
-    if (_serviceId.isEmpty || _addressId.isEmpty || _slotId.isEmpty && _urgency == 'scheduled') {
+    if (_serviceId.isEmpty ||
+        _addressId.isEmpty ||
+        _slotId.isEmpty && _urgency == 'scheduled') {
       setState(() => _error = 'اختر الخدمة والعنوان والموعد المناسب');
       return;
     }
@@ -889,11 +910,7 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
       _error = null;
     });
     try {
-      final created = await repo.send(
-        '/bookings',
-        payload,
-        key: _key(scope),
-      );
+      final created = await repo.send('/bookings', payload, key: _key(scope));
       _keys.remove(scope);
       if (!mounted) return;
       await Navigator.pushReplacement<void, void>(
@@ -913,7 +930,8 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
   Widget build(BuildContext context) {
     final services = records(_provider, 'services');
     final serviceOptions = {
-      for (final s in services) '${s['id']}': "${s['name']} • ${s['price']} ج.م",
+      for (final s in services)
+        '${s['id']}': "${s['name']} • ${s['price']} ج.م",
     };
     final addressOptions = {
       for (final a in _addresses)
@@ -926,11 +944,8 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
     };
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        title: const Text('طلب معاينة وحجز', style: TextStyle(fontSize: 16)),
-      ),
+      appBar: const AppTopBar(title: 'طلب معاينة وحجز', showShare: false),
+
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(12),
@@ -943,7 +958,9 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                 _box([
                   _title(widget.providerName ?? '${_provider['name'] ?? ''}'),
                   if (_provider['category'] != null)
-                    Text('${_provider['category']} • ${_provider['neighborhood'] ?? ''}'),
+                    Text(
+                      '${_provider['category']} • ${_provider['neighborhood'] ?? ''}',
+                    ),
                   if (_provider['description'] != null)
                     Text('${_provider['description']}'),
                   Text(
@@ -992,12 +1009,14 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                       ChoiceChip(
                         label: const Text('موعد مجدول'),
                         selected: _urgency == 'scheduled',
-                        onSelected: (_) => setState(() => _urgency = 'scheduled'),
+                        onSelected: (_) =>
+                            setState(() => _urgency = 'scheduled'),
                       ),
                       ChoiceChip(
                         label: const Text('طوارئ / فوري'),
                         selected: _urgency == 'emergency',
-                        onSelected: (_) => setState(() => _urgency = 'emergency'),
+                        onSelected: (_) =>
+                            setState(() => _urgency = 'emergency'),
                       ),
                     ],
                   ),
@@ -1005,7 +1024,9 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                     openSlots.isEmpty
                         ? const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Text('لا توجد مواعيد متاحة حالياً. اختر طوارئ أو عد لاحقاً.'),
+                            child: Text(
+                              'لا توجد مواعيد متاحة حالياً. اختر طوارئ أو عد لاحقاً.',
+                            ),
                           )
                         : _select(
                             'الموعد',
@@ -1056,7 +1077,9 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                 FilledButton(
                   key: const Key('createBooking'),
                   onPressed: _writing || _loading ? null : _submit,
-                  child: Text(_writing ? 'جارٍ إرسال الطلب' : 'تأكيد طلب المعاينة'),
+                  child: Text(
+                    _writing ? 'جارٍ إرسال الطلب' : 'تأكيد طلب المعاينة',
+                  ),
                 ),
               ],
             ),
@@ -1144,7 +1167,9 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       Json? tracking;
       if (booking['status'] == 'en_route') {
         final result = await repo.read('/bookings/$id/tracking');
-        tracking = result['tracking'] is Json ? result['tracking'] as Json : null;
+        tracking = result['tracking'] is Json
+            ? result['tracking'] as Json
+            : null;
       }
       if (!current()) return;
       setState(() {
@@ -1181,14 +1206,12 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     }
   }
 
-  Future<void> _transition(String target, {String? note}) => _write(
-    () async {
-      await repo.send('/bookings/$id/status', {
-        'status': target,
-        'note': ?note,
-      }, method: 'PUT');
-    },
-  );
+  Future<void> _transition(String target, {String? note}) => _write(() async {
+    await repo.send('/bookings/$id/status', {
+      'status': target,
+      'note': ?note,
+    }, method: 'PUT');
+  });
 
   Future<void> _cancel() async {
     final ok = await _confirm(
@@ -1200,7 +1223,11 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   }
 
   Future<void> _requestPin() => _write(() async {
-    final result = await repo.send('/bookings/$id/arrival-pin', {}, method: 'POST');
+    final result = await repo.send(
+      '/bookings/$id/arrival-pin',
+      {},
+      method: 'POST',
+    );
     if (mounted && result['pin'] is String) {
       setState(() {
         _pin = result['pin'] as String;
@@ -1221,11 +1248,14 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       _actionError = null;
     });
     try {
-      final result = await repo.send('/bookings/$id/pin', {'pin': value}, method: 'POST');
+      final result = await repo.send('/bookings/$id/pin', {
+        'pin': value,
+      }, method: 'POST');
       if (result['verified'] == false) {
         if (mounted) {
           setState(() {
-            _actionError = 'الكود غير صحيح. المحاولات المتبقية: ${result['remaining']}';
+            _actionError =
+                'الكود غير صحيح. المحاولات المتبقية: ${result['remaining']}';
             _writing = false;
           });
         }
@@ -1260,7 +1290,12 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     final la = double.tryParse(lat.text.trim());
     final lo = double.tryParse(lon.text.trim());
     final minutes = int.tryParse(eta.text.trim());
-    if (la == null || la < -90 || la > 90 || lo == null || lo < -180 || lo > 180) {
+    if (la == null ||
+        la < -90 ||
+        la > 90 ||
+        lo == null ||
+        lo < -180 ||
+        lo > 180) {
       setState(() => _actionError = 'أدخل إحداثيات صحيحة');
       return;
     }
@@ -1287,16 +1322,19 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   Future<void> _editLines() async {
     final invoice = _invoice;
     if (invoice == null) return;
-    final existing = records(invoice, 'lines')
-        .where((l) => l['type'] != 'inspection')
-        .toList();
+    final existing = records(
+      invoice,
+      'lines',
+    ).where((l) => l['type'] != 'inspection').toList();
     final lines = await showDialog<List<Json>>(
       context: context,
       builder: (_) => _LinesDialog(existing),
     );
     if (lines == null || !mounted) return;
     await _write(() async {
-      await repo.send('/bookings/$id/invoice/lines', {'lines': lines}, method: 'PUT');
+      await repo.send('/bookings/$id/invoice/lines', {
+        'lines': lines,
+      }, method: 'PUT');
     });
   }
 
@@ -1305,11 +1343,9 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
     if (invoice == null) return;
     final scope = 'pay-${invoice['id']}-$simulate';
     await _write(() async {
-      await repo.send(
-        '/invoices/${invoice['id']}/pay',
-        {'simulate': simulate},
-        key: _key(scope),
-      );
+      await repo.send('/invoices/${invoice['id']}/pay', {
+        'simulate': simulate,
+      }, key: _key(scope));
       _keys.remove(scope);
     });
   }
@@ -1325,10 +1361,16 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   Future<void> _openDispute() async {
     final invoice = _invoice;
     if (invoice == null) return;
-    final reason = await _promptText(context, 'فتح نزاع', 'سبب الاعتراض على الفاتورة');
+    final reason = await _promptText(
+      context,
+      'فتح نزاع',
+      'سبب الاعتراض على الفاتورة',
+    );
     if (reason == null || !mounted) return;
     await _write(() async {
-      await repo.send('/invoices/${invoice['id']}/disputes', {'reason': reason});
+      await repo.send('/invoices/${invoice['id']}/disputes', {
+        'reason': reason,
+      });
     });
   }
 
@@ -1347,6 +1389,7 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
     appBar: AppBar(
+      flexibleSpace: const CustomPaint(painter: DottedHeaderPainter()),
       backgroundColor: AppColors.navy,
       foregroundColor: Colors.white,
       title: const Text('تفاصيل الحجز', style: TextStyle(fontSize: 16)),
@@ -1407,7 +1450,10 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Text(
             _actionError!,
-            style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              color: AppColors.danger,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       if (_writing) const LinearProgressIndicator(),
@@ -1441,24 +1487,26 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   String _address(Json b) {
     final address = b['address'];
     if (address is Map) {
-      return [address['label'], address['streetDetails'], address['building']]
-          .whereType<String>()
-          .where((s) => s.trim().isNotEmpty)
-          .join(' — ');
+      return [
+        address['label'],
+        address['streetDetails'],
+        address['building'],
+      ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' — ');
     }
     return '';
   }
 
   List<Widget> _actions(Json b, String role, String status, bool closed) {
     final buttons = <Widget>[];
-    void add(String label, VoidCallback? tap) =>
-        buttons.add(Padding(
-          padding: const EdgeInsets.only(left: 6, bottom: 6),
-          child: FilledButton(
-            onPressed: _writing ? null : tap,
-            child: Text(label),
-          ),
-        ));
+    void add(String label, VoidCallback? tap) => buttons.add(
+      Padding(
+        padding: const EdgeInsets.only(left: 6, bottom: 6),
+        child: FilledButton(
+          onPressed: _writing ? null : tap,
+          child: Text(label),
+        ),
+      ),
+    );
     if (role == 'customer') {
       if (['pending', 'confirmed', 'en_route'].contains(status)) {
         add('إلغاء الحجز', _cancel);
@@ -1489,7 +1537,9 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
                     ),
                     if (_pinExpires != null)
                       Text('ينتهي: ${_when(_pinExpires)}'),
-                    const Text('أعطِ الكود للفني عند الوصول. لا تشاركه قبل ذلك.'),
+                    const Text(
+                      'أعطِ الكود للفني عند الوصول. لا تشاركه قبل ذلك.',
+                    ),
                   ],
                 ),
               ),
@@ -1498,27 +1548,41 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
         }
       }
     } else if (role == 'technician') {
-      if (status == 'pending') add('قبول الحجز', () => _transition('confirmed', note: 'قبول الحجز'));
-      if (status == 'confirmed') add('بدء التوجه', () => _transition('en_route'));
-      if (status == 'en_route') {
-        buttons.add(Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(child: _field('كود وصول العميل', pinCtrl, maxLength: 6)),
-              const SizedBox(width: 6),
-              FilledButton(
-                onPressed: _writing ? null : _verifyPin,
-                child: const Text('تحقق'),
-              ),
-            ],
-          ),
-        ));
+      if (status == 'pending') {
+        add('قبول الحجز', () => _transition('confirmed', note: 'قبول الحجز'));
       }
-      if (status == 'inspecting') add('بدء الإصلاح', () => _transition('in_progress'));
-      if (status == 'in_progress') add('إكمال العمل', () => _transition('completed'));
-      if (['pending', 'confirmed', 'en_route'].contains(status)) add('إلغاء الحجز', _cancel);
+      if (status == 'confirmed') {
+        add('بدء التوجه', () => _transition('en_route'));
+      }
+      if (status == 'en_route') {
+        buttons.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: _field('كود وصول العميل', pinCtrl, maxLength: 6),
+                ),
+                const SizedBox(width: 6),
+                FilledButton(
+                  onPressed: _writing ? null : _verifyPin,
+                  child: const Text('تحقق'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (status == 'inspecting') {
+        add('بدء الإصلاح', () => _transition('in_progress'));
+      }
+      if (status == 'in_progress') {
+        add('إكمال العمل', () => _transition('completed'));
+      }
+      if (['pending', 'confirmed', 'en_route'].contains(status)) {
+        add('إلغاء الحجز', _cancel);
+      }
     }
     if (buttons.isEmpty) {
       return [
@@ -1589,14 +1653,27 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       for (final h in history)
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                "${bookingStatusLabels[h['toStatus']] ?? h['toStatus']} • ${h['actor'] == 'customer' ? 'العميل' : 'الفني'} • ${_when(h['created'])}",
-                style: const TextStyle(fontWeight: FontWeight.w700),
+              const Icon(
+                Icons.check_circle,
+                color: AppColors.terracotta,
+                size: 20,
               ),
-              if (h['note'] != null) Text('${h['note']}'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "${bookingStatusLabels[h['toStatus']] ?? h['toStatus']} • ${h['actor'] == 'customer' ? 'العميل' : 'الفني'} • ${_when(h['created'])}",
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    if (h['note'] != null) Text('${h['note']}'),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -1621,7 +1698,10 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           children: [
             Text(
               "${m['sender'] == 'customer' ? 'العميل' : 'الفني'} • ${_when(m['created'])}",
-              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
             ),
             Text('${m['body']}'),
           ],
@@ -1651,7 +1731,8 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
   ]);
 
   List<Widget> _invoiceWidgets(Json inv, String role) {
-    final statusLabel = invoiceStatusLabels[inv['paymentStatus']] ?? '${inv['paymentStatus']}';
+    final statusLabel =
+        invoiceStatusLabels[inv['paymentStatus']] ?? '${inv['paymentStatus']}';
     final lines = records(inv, 'lines');
     final payments = records(inv, 'payments');
     final warranty = inv['warranty'] is Json ? inv['warranty'] as Json : null;
@@ -1686,32 +1767,60 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
       if (warranty != null &&
           warranty['status'] == 'active' &&
           warranty['claimedAt'] == null) {
-        actions.add(OutlinedButton(
-          onPressed: _writing ? null : _claimWarranty,
-          child: const Text('المطالبة بالضمان'),
-        ));
+        actions.add(
+          OutlinedButton(
+            onPressed: _writing ? null : _claimWarranty,
+            child: const Text('المطالبة بالضمان'),
+          ),
+        );
       }
       if (dispute == null) {
-        actions.add(OutlinedButton(
-          onPressed: _writing ? null : _openDispute,
-          child: const Text('فتح نزاع'),
-        ));
+        actions.add(
+          OutlinedButton(
+            onPressed: _writing ? null : _openDispute,
+            child: const Text('فتح نزاع'),
+          ),
+        );
       }
     }
     return [
       _box([
-        _title('الفاتورة ${inv['number']}'),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.navy,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.receipt_long, color: AppColors.gold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'الفاتورة ${inv['number']}',
+                  style: AppTextStyles.h3.copyWith(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
         Text('الحالة: $statusLabel'),
         if (isDraft)
           const Text('مسودة قابلة للتعديل. تُحسب المبالغ النهائية عند الإصدار.')
         else ...[
-          Text('المعاينة: ${inv['inspection']} • أجرة اليد: ${inv['labor']} • قطع الغيار: ${inv['parts']}'),
-          Text('رسوم المنصة: ${inv['platformFee']} • الخصم: ${inv['discount']}'),
+          Text(
+            'المعاينة: ${inv['inspection']} • أجرة اليد: ${inv['labor']} • قطع الغيار: ${inv['parts']}',
+          ),
+          Text(
+            'رسوم المنصة: ${inv['platformFee']} • الخصم: ${inv['discount']}',
+          ),
           Text(
             'الإجمالي: ${inv['total']} ج.م',
             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
           ),
-          if (inv['issued'] != null) Text('تاريخ الإصدار: ${_when(inv['issued'])}'),
+          if (inv['issued'] != null)
+            Text('تاريخ الإصدار: ${_when(inv['issued'])}'),
         ],
         const SizedBox(height: 6),
         for (final l in lines)
@@ -1720,10 +1829,17 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
           ),
         if (payments.isNotEmpty) ...[
           const Divider(),
-          const Text('المدفوعات (محاكاة):', style: TextStyle(fontWeight: FontWeight.w800)),
+          const Text(
+            'المدفوعات (محاكاة):',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
           for (final p in payments)
             Text(
-              "${p['operation'] == 'refund' ? 'استرداد' : p['operation'] == 'zero_settlement' ? 'تسوية صفرية' : 'دفع'} • ${p['amount']} ج.م • ${p['result'] == 'succeeded' ? 'ناجح' : 'مرفوض'} • ${_when(p['created'])}",
+              "${p['operation'] == 'refund'
+                  ? 'استرداد'
+                  : p['operation'] == 'zero_settlement'
+                  ? 'تسوية صفرية'
+                  : 'دفع'} • ${p['amount']} ج.م • ${p['result'] == 'succeeded' ? 'ناجح' : 'مرفوض'} • ${_when(p['created'])}",
             ),
         ],
         if (warranty != null) ...[
@@ -1752,7 +1868,9 @@ class _BookingDetailPageState extends State<BookingDetailPage> {
         if (inv['paymentStatus'] == 'unpaid' || role == 'technician' && isDraft)
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('المدفوعات تجريبية بالكامل ولا توجد أي عملية مالية حقيقية.'),
+            child: Text(
+              'المدفوعات تجريبية بالكامل ولا توجد أي عملية مالية حقيقية.',
+            ),
           ),
         if (actions.isNotEmpty) ...[
           const SizedBox(height: 6),
@@ -1792,12 +1910,16 @@ class _LinesDialogState extends State<_LinesDialog> {
   void initState() {
     super.initState();
     for (final l in widget.existing) {
-      rows.add(_LineRow(
-        ['labor', 'parts', 'platform_fee'].contains(l['type']) ? '${l['type']}' : 'labor',
-        '${l['description'] ?? ''}',
-        '${l['quantity'] ?? '1'}',
-        '${l['unitPrice'] ?? ''}',
-      ));
+      rows.add(
+        _LineRow(
+          ['labor', 'parts', 'platform_fee'].contains(l['type'])
+              ? '${l['type']}'
+              : 'labor',
+          '${l['description'] ?? ''}',
+          '${l['quantity'] ?? '1'}',
+          '${l['unitPrice'] ?? ''}',
+        ),
+      );
     }
     if (rows.isEmpty) rows.add(_LineRow('labor', '', '1', ''));
   }
@@ -1818,11 +1940,19 @@ class _LinesDialogState extends State<_LinesDialog> {
       final q = r.quantity.text.trim();
       final u = r.unitPrice.text.trim();
       if (d.isEmpty && u.isEmpty) continue;
-      if (d.isEmpty || !price.hasMatch(q) || !price.hasMatch(u) || double.parse(q) <= 0) {
+      if (d.isEmpty ||
+          !price.hasMatch(q) ||
+          !price.hasMatch(u) ||
+          double.parse(q) <= 0) {
         setState(() => error = 'أكمل وصف وكمية وسعراً صحيحاً لكل بند');
         return;
       }
-      result.add({'type': r.type, 'description': d, 'quantity': q, 'unitPrice': u});
+      result.add({
+        'type': r.type,
+        'description': d,
+        'quantity': q,
+        'unitPrice': u,
+      });
     }
     if (result.length > 10) {
       setState(() => error = 'الحد الأقصى 10 بنود');
@@ -1839,7 +1969,9 @@ class _LinesDialogState extends State<_LinesDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('رسوم المعاينة ثابتة ولا تُعدل. أضف أجرة اليد وقطع الغيار ورسوم المنصة.'),
+        const Text(
+          'رسوم المعاينة ثابتة ولا تُعدل. أضف أجرة اليد وقطع الغيار ورسوم المنصة.',
+        ),
         for (var i = 0; i < rows.length; i++) ...[
           Row(
             children: [
@@ -1875,16 +2007,17 @@ class _LinesDialogState extends State<_LinesDialog> {
             children: [
               Expanded(child: _field('الكمية', rows[i].quantity, maxLength: 8)),
               const SizedBox(width: 6),
-              Expanded(child: _field('سعر الوحدة', rows[i].unitPrice, maxLength: 11)),
+              Expanded(
+                child: _field('سعر الوحدة', rows[i].unitPrice, maxLength: 11),
+              ),
             ],
           ),
           const Divider(),
         ],
         if (rows.length < 10)
           OutlinedButton.icon(
-            onPressed: () => setState(
-              () => rows.add(_LineRow('parts', '', '1', '')),
-            ),
+            onPressed: () =>
+                setState(() => rows.add(_LineRow('parts', '', '1', ''))),
             icon: const Icon(Icons.add),
             label: const Text('إضافة بند'),
           ),
@@ -1925,12 +2058,9 @@ class _ReviewDialogState extends State<_ReviewDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _select(
-          'التقييم',
-          '$rating',
-          {for (var i = 1; i <= 5; i++) '$i': '$i من 5'},
-          (v) => setState(() => rating = int.parse(v)),
-        ),
+        _select('التقييم', '$rating', {
+          for (var i = 1; i <= 5; i++) '$i': '$i من 5',
+        }, (v) => setState(() => rating = int.parse(v))),
         _field('تعليق (اختياري)', comment, maxLines: 3, maxLength: 1000),
       ],
     ),

@@ -1,6 +1,8 @@
 import '../account_page.dart';
 import '../auth_api.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../components/app_top_bar.dart';
 import '../../storage/app_storage.dart';
 import '../../styles/global.dart';
@@ -15,66 +17,28 @@ class AccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if(AuthApi.enabled)return const AccountPage();
+    if (AuthApi.enabled) return const AccountPage();
     final storage = AppStorageScope.of(context);
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const AppTopBar(
-        title: 'حسابي',
-        showShare: false,
-      ),
+      appBar: const AppTopBar(title: 'حسابي', showShare: false),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // User Profile Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.navy,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-              ),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 28,
-                    backgroundColor: AppColors.gold,
-                    child: Icon(Icons.person_rounded,
-                        size: 30, color: AppColors.navyDark),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          storage.userName,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${storage.selectedGovernorate} • ${storage.phoneNumber}',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            accountHeader(
+              storage.userName,
+              storage.selectedGovernorate,
+              storage.phoneNumber,
             ),
+
             const SizedBox(height: 16),
 
             // Quick Flow Shortcuts
-            _AccountTile(
+            AccountTile(
               icon: Icons.menu_book_rounded,
               title: 'دليل البداية السريعة',
               subtitle:
@@ -85,17 +49,15 @@ class AccountScreen extends StatelessWidget {
                 ),
               ),
             ),
-            _AccountTile(
+            AccountTile(
               icon: Icons.two_wheeler_rounded,
               title: 'طلب الصيانة النشط (#9284)',
               subtitle: 'متابعة وصول الأسطى أحمد الشاذلي',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const TrackingScreen(),
-                ),
+                MaterialPageRoute<void>(builder: (_) => const TrackingScreen()),
               ),
             ),
-            _AccountTile(
+            AccountTile(
               icon: Icons.receipt_long_rounded,
               title: 'الفاتورة الأخيرة وشهادة الضمان',
               subtitle: 'فاتورة #MG-9284 — ضمان 14 يوماً',
@@ -105,7 +67,7 @@ class AccountScreen extends StatelessWidget {
                 ),
               ),
             ),
-            _AccountTile(
+            AccountTile(
               icon: Icons.logout_rounded,
               title: 'العودة لشاشة التسجيل',
               subtitle: 'تغيير رقم الهاتف أو المحافظة',
@@ -124,14 +86,15 @@ class AccountScreen extends StatelessWidget {
   }
 }
 
-class _AccountTile extends StatelessWidget {
+class AccountTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
   final bool isDestructive;
 
-  const _AccountTile({
+  const AccountTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -154,31 +117,73 @@ class _AccountTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           onTap: onTap,
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: isDestructive ? AppColors.dangerSoft : AppColors.surfaceMuted,
-            borderRadius: BorderRadius.circular(AppRadius.md),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: isDestructive
+                  ? AppColors.dangerSoft
+                  : AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Icon(
+              icon,
+              color: isDestructive ? AppColors.danger : AppColors.navy,
+            ),
           ),
-          child: Icon(
-            icon,
-            color: isDestructive ? AppColors.danger : AppColors.navy,
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: isDestructive ? AppColors.danger : AppColors.textPrimary,
+            ),
+          ),
+          subtitle: Text(subtitle, style: AppTextStyles.caption),
+          trailing: const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.textMuted,
           ),
         ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            color: isDestructive ? AppColors.danger : AppColors.textPrimary,
-          ),
-        ),
-        subtitle: Text(subtitle, style: AppTextStyles.caption),
-        trailing: const Icon(Icons.chevron_right_rounded,
-            color: AppColors.textMuted),
       ),
-    ),
     );
   }
 }
+
+Widget accountHeader(String name, String location, String phone) => Container(
+  padding: const EdgeInsets.all(16),
+  decoration: BoxDecoration(
+    color: AppColors.navy,
+    borderRadius: BorderRadius.circular(AppRadius.xl),
+  ),
+  child: Row(
+    children: [
+      const CircleAvatar(
+        radius: 28,
+        backgroundColor: AppColors.gold,
+        child: Icon(Icons.person_rounded, size: 30, color: AppColors.navyDark),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              name,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$location • $phone',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ],
+  ),
+);

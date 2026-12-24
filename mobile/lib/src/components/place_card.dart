@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 
@@ -117,7 +118,7 @@ class PlaceCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Row(
+                  AdaptiveLine(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -166,7 +167,7 @@ class PlaceCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  AdaptiveLine(
                     children: [
                       const Icon(
                         Icons.star_rounded,
@@ -175,7 +176,7 @@ class PlaceCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        '${place.rating}',
+                        place.rating?.toString() ?? '—',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
@@ -184,7 +185,9 @@ class PlaceCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '(+${place.reviewsCount} تقييم)',
+                        place.reviewsCount == null
+                            ? ''
+                            : '(${place.reviewsCount} تقييم)',
                         style: const TextStyle(
                           fontSize: 10.5,
                           color: AppColors.textMuted,

@@ -20,8 +20,10 @@ class DirectoryRepository {
   }
 }
 
-List<Json> records(Json j, [String key = 'items']) =>
-    (j[key] as List).cast<Json>();
+List<Json> records(Json j, [String key = 'items']) {
+  final value = j[key];
+  return value is List ? value.cast<Json>() : const [];
+}
 
 class DirectoryController extends ChangeNotifier {
   final DirectoryRepository repo;
@@ -95,7 +97,9 @@ class DirectoryController extends ChangeNotifier {
         if (options.isEmpty) throw const ApiFailure('invalid_location');
         centers = options;
         locate(
-          options.any((x) => x['id'] == profile['governorateId'])
+          options.any((x) => x['id'] == gov)
+              ? gov
+              : options.any((x) => x['id'] == profile['governorateId'])
               ? profile['governorateId']
               : options.first['id'],
         );

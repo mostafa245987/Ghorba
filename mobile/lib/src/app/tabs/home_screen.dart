@@ -1,4 +1,10 @@
+import '../app_layout.dart' show SessionScope;
+
 import 'package:flutter/material.dart';
+
+import '../../core/session.dart';
+import '../../data/directory.dart';
+import '../../data/live_gui.dart';
 import '../../components/home_header.dart';
 import '../../components/place_card.dart';
 import '../../components/service_category_grid.dart';
@@ -8,6 +14,8 @@ import '../../storage/app_storage.dart';
 import '../../storage/mock_data.dart';
 import '../../styles/global.dart';
 import '../../utils/notifications.dart';
+import '../auth_api.dart';
+import '../directory_page.dart';
 import '../governorate_detail_screen.dart';
 import '../service_detail_screen.dart';
 
@@ -15,11 +23,13 @@ import '../service_detail_screen.dart';
 /// Mirrors `src/app/(tabs)/index.tsx`.
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onSwitchTab;
+  final ValueChanged<String>? onLocation;
   final ValueChanged<String> onOpenExploreCategory;
 
   const HomeScreen({
     super.key,
     required this.onSwitchTab,
+    this.onLocation,
     required this.onOpenExploreCategory,
   });
 
@@ -29,6 +39,108 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _searchQuery = '';
+  DirectoryController? _live;
+  bool _liveReady = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AuthApi.enabled && !_liveReady) {
+      _liveReady = true;
+      _live = DirectoryController(DirectoryRepository(SessionScope.of(context)))
+        ..open('home');
+    }
+  }
+
+  @override
+  void dispose() {
+    _live?.dispose();
+    super.dispose();
+  }
+
+  String _firstName(Object? full) {
+    final value = liveText(full).trim();
+    if (value.isEmpty) return 'مغترب';
+    return value.split(RegExp(r'\s+')).first;
+  }
+
+  String _centerName(DirectoryController m) => m.centers.isEmpty
+      ? ''
+      : liveText(
+          m.centers.firstWhere(
+            (x) => x['id'] == m.gov,
+            orElse: () => m.centers.first,
+          )['name'],
+        );
+
+  String _districtName(DirectoryController m) {
+    if (m.district.isEmpty) return 'كل الأحياء';
+    final row = m.districts.firstWhere(
+      (x) => x['id'] == m.district,
+      orElse: () => m.districts.first,
+    );
+    return liveText(row['name']);
+  }
+
+  void _openLiveDetail(BuildContext context, String kind, String id) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => ServiceDetailScreen(kind: kind, id: id),
+          ),
+        )
+        .then((_) {
+          if (mounted) _live?.load();
+        });
+  }
+
+  void _openLiveGovernoratePicker(DirectoryController m) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('تغيير المحافظة', style: AppTextStyles.h3),
+                const SizedBox(height: 10),
+                ...m.centers.map((center) {
+                  final id = liveText(center['id']);
+                  final selected = id == m.gov;
+                  return ListTile(
+                    leading: Icon(
+                      Icons.location_on_outlined,
+                      color: selected ? AppColors.terracotta : AppColors.navy,
+                    ),
+                    title: Text(liveText(center['name'])),
+                    trailing: selected
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: AppColors.terracotta,
+                          )
+                        : null,
+                    onTap: () {
+                      m.locate(id);
+                      widget.onLocation?.call(id);
+                      Navigator.pop(ctx);
+                      m.open('home');
+                    },
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _openDistrictPicker(AppStorage storage) {
     showModalBottomSheet<void>(
@@ -55,8 +167,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   title: Text(gov),
                   trailing: selected
-                      ? const Icon(Icons.check_rounded,
-                          color: AppColors.terracotta)
+                      ? const Icon(
+                          Icons.check_rounded,
+                          color: AppColors.terracotta,
+                        )
                       : null,
                   onTap: () {
                     storage.setGovernorate(gov);
@@ -74,10 +188,74 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final storage = AppStorageScope.of(context);
-    final places = MockData.nearbyPlaces.where((p) {
-      if (_searchQuery.trim().isEmpty) return true;
-      return p.name.contains(_searchQuery) || p.badgeText.contains(_searchQuery);
-    }).take(2).toList();
+    if (AuthApi.enabled) {
+      final m = _live;
+      if (m == null) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      return ListenableBuilder(
+        listenable: m,
+        builder: (context, _) => m.busy
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : m.error != null
+            ? Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => m.open('home'),
+                    child: Text('${m.error} • إعادة المحاولة'),
+                  ),
+                ),
+              )
+            : _body(context, storage, m),
+      );
+    }
+    return _body(context, storage, null);
+  }
+
+  Widget _body(
+    BuildContext context,
+    AppStorage storage,
+    DirectoryController? m,
+  ) {
+    final liveItems = m == null ? <Json>[] : records(m.result);
+    final livePlaceRows = liveItems.where((x) => x['kind'] == 'place').toList();
+    final liveProviderRows = liveItems
+        .where((x) => x['kind'] == 'provider')
+        .toList();
+    final userName = m == null
+        ? storage.firstName
+        : _firstName(m.profile['fullName']);
+    final city = m == null ? storage.currentCity : _centerName(m);
+    final district = m == null ? storage.currentDistrict : _districtName(m);
+    final categories = m == null
+        ? MockData.categories
+        : liveCategories(m.categories);
+    final places = m == null
+        ? MockData.nearbyPlaces
+              .where((p) {
+                if (_searchQuery.trim().isEmpty) return true;
+                return p.name.contains(_searchQuery) ||
+                    p.badgeText.contains(_searchQuery);
+              })
+              .take(2)
+              .toList()
+        : livePlaceRows
+              .map(livePlace)
+              .where((p) {
+                if (_searchQuery.trim().isEmpty) return true;
+                return p.name.contains(_searchQuery) ||
+                    p.badgeText.contains(_searchQuery);
+              })
+              .take(2)
+              .toList();
+    final liveTechRow = liveProviderRows.isEmpty
+        ? null
+        : liveProviderRows.first;
+    final technician = m == null
+        ? MockData.primaryTechnician
+        : liveTechRow == null
+        ? null
+        : liveTechnician(liveTechRow);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -86,15 +264,19 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             HomeHeader(
-              userName: storage.firstName,
-              city: storage.currentCity,
-              district: storage.currentDistrict,
+              userName: userName,
+              city: city,
+              district: district,
               searchQuery: _searchQuery,
               onSearchChanged: (val) => setState(() => _searchQuery = val),
-              onLocationTap: () => _openDistrictPicker(storage),
+              onLocationTap: () => m == null
+                  ? _openDistrictPicker(storage)
+                  : _openLiveGovernoratePicker(m),
               onNotificationTap: () => AppNotifications.showToast(
                 context,
-                'لا توجد إشعارات جديدة حالياً',
+                m == null
+                    ? 'لا توجد إشعارات جديدة حالياً'
+                    : 'الإشعارات غير متصلة بعد',
               ),
               onProfileTap: () => widget.onSwitchTab(4),
               onFilterTap: () => widget.onSwitchTab(1),
@@ -133,7 +315,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Color(0xFF31572C),
                                   ],
                                 ),
-                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
                               ),
                               child: const Icon(
                                 Icons.park_outlined,
@@ -146,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Row(
+                                  const AdaptiveLine(
                                     children: [
                                       Icon(
                                         Icons.menu_book_rounded,
@@ -166,12 +350,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'أنا جديد هنا في ${storage.currentDistrict}',
+                                    'أنا جديد هنا في $district',
                                     style: AppTextStyles.h3,
                                   ),
                                   const SizedBox(height: 4),
-                                  const Text(
-                                    'خريطة تفاعلية لأول ٧ أيام: محطات المترو، مكاتب البريد، فروع الاتصالات، وأفضل أماكن المعيشة.',
+                                  Text(
+                                    m != null
+                                        ? "قائمة مهام ونصائح محلية للبدء في محافظتك"
+                                        : 'خريطة تفاعلية لأول ٧ أيام: محطات المترو، مكاتب البريد، فروع الاتصالات، وأفضل أماكن المعيشة.',
                                     style: AppTextStyles.bodySecondary,
                                   ),
                                   const SizedBox(height: 10),
@@ -181,8 +367,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                       onPressed: () {
                                         Navigator.of(context).push(
                                           MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                const GovernorateDetailScreen(),
+                                            builder: (_) => m == null
+                                                ? const GovernorateDetailScreen()
+                                                : const DirectoryPage('guide'),
                                           ),
                                         );
                                       },
@@ -193,8 +380,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                           vertical: 9,
                                         ),
                                         shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(AppRadius.md),
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.md,
+                                          ),
                                         ),
                                       ),
                                       icon: const Icon(
@@ -218,17 +406,26 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 10),
                         const Divider(height: 1),
                         const SizedBox(height: 8),
-                        const Row(
-                          children: [
-                            Icon(Icons.verified_outlined,
-                                size: 13, color: AppColors.textMuted),
-                            SizedBox(width: 5),
-                            Text('محدث للأسبوع الحالي',
-                                style: AppTextStyles.caption),
-                            Spacer(),
-                            Text('قراءة ٤ دقائق', style: AppTextStyles.caption),
-                          ],
-                        ),
+                        if (m == null)
+                          const AdaptiveLine(
+                            children: [
+                              Icon(
+                                Icons.verified_outlined,
+                                size: 13,
+                                color: AppColors.textMuted,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'محدث للأسبوع الحالي',
+                                style: AppTextStyles.caption,
+                              ),
+                              Spacer(),
+                              Text(
+                                'قراءة ٤ دقائق',
+                                style: AppTextStyles.caption,
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -250,7 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => widget.onSwitchTab(1),
+                        onPressed: () => widget.onOpenExploreCategory('all'),
                         child: const Text(
                           'عرض الكل >',
                           style: TextStyle(
@@ -265,9 +462,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 10),
 
                   ServiceCategoryGrid(
-                    categories: MockData.categories,
+                    categories: categories,
                     onCategoryTap: (category) {
-                      if (category.id == 'technicians') {
+                      if (m != null) {
+                        widget.onOpenExploreCategory(category.id);
+                      } else if (category.id == 'technicians') {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const ServiceDetailScreen(),
@@ -281,7 +480,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 20),
 
                   // Popular Places Near You
-                  Row(
+                  AdaptiveLine(
                     children: [
                       const Text(
                         'أشهر الأماكن في محيطك',
@@ -298,7 +497,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          storage.currentDistrict,
+                          district,
                           style: const TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
@@ -319,7 +518,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const Text(
-                    'ترشيحات موثوقة من سكان الحي القدامى',
+                    'استكشف الأماكن حسب المحافظة والحي',
                     style: AppTextStyles.caption,
                   ),
                   const SizedBox(height: 10),
@@ -335,16 +534,44 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   else
                     ...places.map((place) {
+                      Json row = const {};
+                      if (m != null) {
+                        for (final item in livePlaceRows) {
+                          if (liveText(item['id']) == place.id) {
+                            row = item;
+                            break;
+                          }
+                        }
+                      }
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: PlaceCard(
                           place: place,
-                          isSaved: storage.isSaved(place.id),
-                          onBookmarkTap: () => storage.toggleSaved(place.id),
-                          onActionTap: () => AppNotifications.showToast(
-                            context,
-                            '${place.name} — ${place.address} (${place.phone})',
-                          ),
+                          isSaved: m == null
+                              ? storage.isSaved(place.id)
+                              : flagValue(row['saved']),
+                          onBookmarkTap: () => m == null
+                              ? storage.toggleSaved(place.id)
+                              : m.save('saved/place/${row['id']}', {
+                                  'saved': !flagValue(row['saved']),
+                                }),
+                          onTap: m == null
+                              ? null
+                              : () => _openLiveDetail(
+                                  context,
+                                  'place',
+                                  liveText(row['id']),
+                                ),
+                          onActionTap: () => m == null
+                              ? AppNotifications.showToast(
+                                  context,
+                                  '${place.name} — ${place.address} (${place.phone})',
+                                )
+                              : _openLiveDetail(
+                                  context,
+                                  'place',
+                                  liveText(row['id']),
+                                ),
                         ),
                       );
                     }),
@@ -385,7 +612,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     style: AppTextStyles.h3,
                                   ),
                                   Text(
-                                    'فحص هويات وتقييمات حقيقية من الجيران',
+                                    'بيانات مقدمي الخدمات وتقييماتهم',
                                     style: AppTextStyles.caption,
                                   ),
                                 ],
@@ -398,12 +625,13 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.pill),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.pill,
+                                ),
                                 border: Border.all(color: AppColors.border),
                               ),
                               child: const Text(
-                                'مضمون',
+                                'خدمات',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
@@ -414,27 +642,56 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        TechnicianCard(
-                          technician: MockData.primaryTechnician,
-                          onInspectTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const ServiceDetailScreen(),
-                              ),
-                            );
-                          },
-                        ),
+                        if (technician == null)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              'لا يوجد فنّيون متاحون حالياً في محافظتك.',
+                              style: AppTextStyles.bodySecondary,
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        else
+                          TechnicianCard(
+                            technician: technician,
+                            feeText: m == null
+                                ? null
+                                : liveFeeText(liveTechRow!).isEmpty
+                                ? '—'
+                                : '${liveFeeText(liveTechRow)} ج.م',
+                            metaText: m == null
+                                ? null
+                                : liveProviderMeta(liveTechRow!),
+                            metaIcon: m == null
+                                ? null
+                                : Icons.verified_outlined,
+                            onInspectTap: () {
+                              if (m == null) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const ServiceDetailScreen(),
+                                  ),
+                                );
+                              } else {
+                                _openLiveDetail(
+                                  context,
+                                  'provider',
+                                  liveText(liveTechRow!['id']),
+                                );
+                              }
+                            },
+                          ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 14),
 
                   // Daily Local Tip Banner
-                  TipBanner(
-                    title: 'نصيحة مغترب اليوم ب${storage.currentDistrict}',
-                    body:
-                        'شارع 9 هو شريان الحركة والمطاعم؛ تجنب الزحام المروري بالاعتماد على محطة مترو المعادي ومحطة ثكنات المعادي.',
-                  ),
+                  if (m == null)
+                    TipBanner(
+                      title: 'نصيحة مغترب اليوم ب$district',
+                      body: 'شارع 9 هو شريان الحركة والمطاعم؛ تجنب الزحام المروري بالاعتماد على محطة مترو المعادي ومحطة ثكنات المعادي.',
+                    ),
                 ],
               ),
             ),

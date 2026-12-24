@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../components/app_top_bar.dart';
 import '../components/primary_button.dart';
 import '../components/tip_banner.dart';
@@ -6,23 +7,27 @@ import '../storage/app_storage.dart';
 import '../storage/mock_data.dart';
 import '../styles/global.dart';
 import '../utils/notifications.dart';
+import 'auth_api.dart';
 import 'booking_request_screen.dart';
+import 'live_service_detail.dart';
 
 /// Screen 7: Technician / Service Detail ("الأسطى أحمد الشاذلي").
 class ServiceDetailScreen extends StatelessWidget {
-  const ServiceDetailScreen({super.key});
+  final String? kind;
+  final String? id;
+  const ServiceDetailScreen({super.key, this.kind, this.id});
 
   @override
   Widget build(BuildContext context) {
+    if (AuthApi.enabled) {
+      return LiveServiceDetailScreen(kind: kind ?? 'provider', id: id ?? '');
+    }
     final storage = AppStorageScope.of(context);
     const tech = MockData.primaryTechnician;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppTopBar(
-        title: 'Service Detail',
-        shareLabel: tech.name,
-      ),
+      appBar: AppTopBar(title: 'Service Detail', shareLabel: tech.name),
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -70,7 +75,11 @@ class ServiceDetailScreen extends StatelessWidget {
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.circle, size: 8, color: AppColors.orangeAction),
+                              Icon(
+                                Icons.circle,
+                                size: 8,
+                                color: AppColors.orangeAction,
+                              ),
                               SizedBox(width: 5),
                               Text(
                                 'مفتوح الآن • خدمة طوارئ ٢٤/٧',
@@ -130,8 +139,11 @@ class ServiceDetailScreen extends StatelessWidget {
                           ),
                           child: const Row(
                             children: [
-                              Icon(Icons.photo_library_outlined,
-                                  size: 13, color: Colors.white),
+                              Icon(
+                                Icons.photo_library_outlined,
+                                size: 13,
+                                color: Colors.white,
+                              ),
                               SizedBox(width: 5),
                               Text(
                                 '١٤ صورة ميدانية موثقة',
@@ -192,7 +204,9 @@ class ServiceDetailScreen extends StatelessWidget {
                               height: 52,
                               decoration: BoxDecoration(
                                 color: AppColors.navy,
-                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
                               ),
                               child: const Icon(
                                 Icons.engineering_rounded,
@@ -321,7 +335,9 @@ class ServiceDetailScreen extends StatelessWidget {
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.navyDark,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
                               ),
                             ),
                             child: const Column(
@@ -341,8 +357,7 @@ class ServiceDetailScreen extends StatelessWidget {
                   // Warranty Charter Banner
                   const TipBanner(
                     title: 'ميثاق وضمان مغترب الشامل',
-                    body:
-                        'جميع أعمال الصيانة مشمولة بضمان تجربة مجاني لمدة ١٤ يوماً. السعر ثابت بالفاتورة الرقمية عبر التطبيق وممنوع فرض أي إكراميات إجبارية.',
+                    body: 'جميع أعمال الصيانة مشمولة بضمان تجربة مجاني لمدة ١٤ يوماً. السعر ثابت بالفاتورة الرقمية عبر التطبيق وممنوع فرض أي إكراميات إجبارية.',
                     icon: Icons.verified_user_outlined,
                     iconBg: AppColors.gold,
                     iconColor: Colors.white,
@@ -365,8 +380,11 @@ class ServiceDetailScreen extends StatelessWidget {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.receipt_long_outlined,
-                                size: 19, color: AppColors.terracotta),
+                            Icon(
+                              Icons.receipt_long_outlined,
+                              size: 19,
+                              color: AppColors.terracotta,
+                            ),
                             SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -391,8 +409,11 @@ class ServiceDetailScreen extends StatelessWidget {
                             ),
                             child: Row(
                               children: [
-                                Icon(item.icon,
-                                    size: 19, color: AppColors.navy),
+                                Icon(
+                                  item.icon,
+                                  size: 19,
+                                  color: AppColors.navy,
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
@@ -430,8 +451,11 @@ class ServiceDetailScreen extends StatelessWidget {
                         const SizedBox(height: 4),
                         const Row(
                           children: [
-                            Icon(Icons.info_outline,
-                                size: 14, color: AppColors.textMuted),
+                            Icon(
+                              Icons.info_outline,
+                              size: 14,
+                              color: AppColors.textMuted,
+                            ),
                             SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -460,8 +484,11 @@ class ServiceDetailScreen extends StatelessWidget {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.photo_library_outlined,
-                                size: 19, color: AppColors.terracotta),
+                            Icon(
+                              Icons.photo_library_outlined,
+                              size: 19,
+                              color: AppColors.terracotta,
+                            ),
                             SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -522,8 +549,10 @@ class ServiceDetailScreen extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              Icon(Icons.chevron_right_rounded,
-                                  color: AppColors.textSecondary),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                              ),
                             ],
                           ),
                         ),
@@ -552,8 +581,11 @@ class ServiceDetailScreen extends StatelessWidget {
                                 style: AppTextStyles.h3,
                               ),
                             ),
-                            const Icon(Icons.star_rounded,
-                                size: 16, color: AppColors.gold),
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: AppColors.gold,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               '${tech.rating} من 5',
@@ -580,7 +612,10 @@ class ServiceDetailScreen extends StatelessWidget {
                                     radius: 17,
                                     backgroundColor: AppColors.infoSoft,
                                     child: Text(
-                                      tech.featuredReview.authorName.characters
+                                      tech
+                                          .featuredReview
+                                          .authorName
+                                          .characters
                                           .first,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w900,
@@ -607,9 +642,9 @@ class ServiceDetailScreen extends StatelessWidget {
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 2,
-                                              ),
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: AppColors.surface,
                                                 borderRadius:
@@ -635,8 +670,11 @@ class ServiceDetailScreen extends StatelessWidget {
                                   Row(
                                     children: List.generate(
                                       5,
-                                      (_) => const Icon(Icons.star_rounded,
-                                          size: 13, color: AppColors.gold),
+                                      (_) => const Icon(
+                                        Icons.star_rounded,
+                                        size: 13,
+                                        color: AppColors.gold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -677,8 +715,11 @@ class ServiceDetailScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.support_agent_rounded,
-                            color: AppColors.navy, size: 28),
+                        const Icon(
+                          Icons.support_agent_rounded,
+                          color: AppColors.navy,
+                          size: 28,
+                        ),
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Column(
@@ -699,7 +740,8 @@ class ServiceDetailScreen extends StatelessWidget {
                           ),
                         ),
                         OutlinedButton(
-                          onPressed: () => AppNotifications.showSupportSheet(context),
+                          onPressed: () =>
+                              AppNotifications.showSupportSheet(context),
                           style: OutlinedButton.styleFrom(
                             backgroundColor: AppColors.surface,
                             side: const BorderSide(color: AppColors.border),

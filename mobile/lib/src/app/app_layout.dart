@@ -48,7 +48,7 @@ class _AppLayoutState extends State<AppLayout> {
         listenable: s,
         builder: (context, _) {
           final page = switch (s.phase) {
-            Phase.signedIn => const TabsLayout(initialIndex: 4),
+            Phase.signedIn => const TabsLayout(),
             Phase.signedOut => const OnboardingScreen(),
             Phase.offline || Phase.locked => Scaffold(
               body: SafeArea(

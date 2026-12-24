@@ -367,84 +367,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
         for (final c in records(r, 'contacts'))
           box([Text(c['name']), SelectableText(c['phone'])]),
       ] else ...[
-        if (m.map || m.view == 'explore') ...[
-          input(
-            'ابحث بالاسم أو الخدمة',
-            m.query,
-            (v) => m.query = v.trim(),
-            submit: (_) => reload(),
-          ),
-          FilledButton.icon(
-            onPressed: reload,
-            icon: const Icon(Icons.search),
-            label: const Text('بحث'),
-          ),
-          if (m.minRating.isNotEmpty)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: InputChip(
-                label: Text('التقييم ${m.minRating} فأكثر'),
-                deleteButtonTooltipMessage: 'مسح التقييم',
-                onDeleted: () {
-                  m.minRating = '';
-                  reload();
-                },
-              ),
-            ),
-          ExpansionTile(
-            title: const Text('تصفية النتائج'),
-            children: [
-              const Text('الحد الأدنى للتقييم'),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final rating in ['1', '2', '3', '4', '5'])
-                    ChoiceChip(
-                      label: Text(
-                        '$rating ★',
-                        semanticsLabel: 'التقييم $rating من 5 فأكثر',
-                      ),
-                      selected: m.minRating == rating,
-                      onSelected: (selected) {
-                        m.minRating = selected ? rating : '';
-                        reload();
-                      },
-                    ),
-                ],
-              ),
-              select('الحي', m.district, m.districts, (v) {
-                m.district = v;
-                reload();
-              }),
-              select('التصنيف', m.category, m.categories, (v) {
-                m.category = v;
-                reload();
-              }),
-              choices(m.kind, ['place', 'provider'], (v) {
-                m.kind = v == m.kind ? '' : v;
-                reload();
-              }),
-              choices(m.availability, ['available', 'busy', 'offline'], (v) {
-                m.availability = v == m.availability ? '' : v;
-                reload();
-              }),
-              if (!m.map)
-                choices(m.sort, ['rank', 'rating', 'name'], (v) {
-                  m.sort = v;
-                  reload();
-                }),
-              if (m.map) ...[
-                input('خط العرض', m.lat, (v) => m.lat = v),
-                input('خط الطول', m.lon, (v) => m.lon = v),
-                input('النطاق بالمتر حتى 50000', m.radius, (v) => m.radius = v),
-                FilledButton(
-                  onPressed: reload,
-                  child: const Text('تحديث النطاق'),
-                ),
-              ],
-            ],
-          ),
-        ],
+        if (m.map || m.view == 'explore') ...[...directoryControls(m, reload)],
         if (m.map) ...[
           const Text('خريطة إحداثيات بلا خرائط شوارع • الشمال لأعلى'),
           Text('المركز ${m.lat} ، ${m.lon} • ${m.radius} م'),
@@ -800,3 +723,104 @@ class _ListingEditorState extends State<ListingEditor> {
           ),
         ]);
 }
+
+List<Widget> directoryControls(DirectoryController m, VoidCallback reload) => [
+  input(
+    'ابحث بالاسم أو الخدمة',
+    m.query,
+    (v) => m.query = v.trim(),
+    submit: (_) => reload(),
+  ),
+  FilledButton.icon(
+    onPressed: reload,
+    icon: const Icon(Icons.search),
+    label: const Text('بحث'),
+  ),
+  if (m.minRating.isNotEmpty)
+    Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: InputChip(
+        label: Text('التقييم ${m.minRating} فأكثر'),
+        deleteButtonTooltipMessage: 'مسح التقييم',
+        onDeleted: () {
+          m.minRating = '';
+          reload();
+        },
+      ),
+    ),
+  ExpansionTile(
+    title: const Text('تصفية النتائج'),
+    children: [
+      const Text('الحد الأدنى للتقييم'),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final rating in ['1', '2', '3', '4', '5'])
+            ChoiceChip(
+              label: Text(
+                '$rating ★',
+                semanticsLabel: 'التقييم $rating من 5 فأكثر',
+              ),
+              selected: m.minRating == rating,
+              onSelected: (selected) {
+                m.minRating = selected ? rating : '';
+                reload();
+              },
+            ),
+        ],
+      ),
+      select('الحي', m.district, m.districts, (v) {
+        m.district = v;
+        reload();
+      }),
+      select('التصنيف', m.category, m.categories, (v) {
+        m.category = v;
+        reload();
+      }),
+      choices(m.kind, ['place', 'provider'], (v) {
+        m.kind = v == m.kind ? '' : v;
+        reload();
+      }),
+      choices(m.availability, ['available', 'busy', 'offline'], (v) {
+        m.availability = v == m.availability ? '' : v;
+        reload();
+      }),
+      if (!m.map)
+        choices(m.sort, ['rank', 'rating', 'name'], (v) {
+          m.sort = v;
+          reload();
+        }),
+      if (m.map) ...[
+        input('خط العرض', m.lat, (v) => m.lat = v),
+        input('خط الطول', m.lon, (v) => m.lon = v),
+        input('النطاق بالمتر حتى 50000', m.radius, (v) => m.radius = v),
+        FilledButton(onPressed: reload, child: const Text('تحديث النطاق')),
+      ],
+    ],
+  ),
+];
+Widget filterPanel(DirectoryController m) => ExpansionTile(
+  title: const Text('البحث والتصفية'),
+  leading: const Icon(Icons.tune),
+  children: [
+    select('المحافظة', m.gov, m.centers, (v) {
+      m.locate(v);
+      m.open(m.view);
+    }, all: false),
+    ...directoryControls(m, () => m.open(m.view)),
+  ],
+);
+Widget directoryPages(DirectoryController m) => Wrap(
+  children: [
+    if (m.offset > 0)
+      TextButton(
+        onPressed: () => m.open(m.view, start: (m.offset - 20).clamp(0, 5000)),
+        child: const Text('السابق'),
+      ),
+    if (m.result['next'] != null)
+      TextButton(
+        onPressed: () => m.open(m.view, start: m.result['next']),
+        child: const Text('التالي'),
+      ),
+  ],
+);

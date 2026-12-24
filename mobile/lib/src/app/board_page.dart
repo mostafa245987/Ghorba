@@ -1,3 +1,5 @@
+import '../components/app_top_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../core/session.dart';
@@ -235,7 +237,8 @@ class _BoardFormState extends State<BoardForm> {
 }
 
 class BoardPage extends StatefulWidget {
-  const BoardPage({super.key});
+  final VoidCallback? onProfileTap;
+  const BoardPage({super.key, this.onProfileTap});
   @override
   State<BoardPage> createState() => _BoardPageState();
 }
@@ -288,33 +291,43 @@ class _BoardPageState extends State<BoardPage> {
         },
         child: Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppBar(
-            backgroundColor: AppColors.navy,
-            foregroundColor: Colors.white,
-            leading: sub
-                ? IconButton(
-                    onPressed: () => go('posts'),
-                    icon: const Icon(Icons.arrow_back),
-                  )
-                : null,
-            title: Text(
-              thread
-                  ? 'المناقشة'
-                  : m.view == 'queue'
-                  ? 'مراجعة البلاغات'
-                  : m.view == 'reports'
-                  ? 'السلامة وبلاغاتي'
-                  : 'المجتمع',
-              style: const TextStyle(fontSize: 17),
-            ),
-            actions: [
-              IconButton(
-                tooltip: 'تحديث',
-                onPressed: m.busy ? null : () => m.load(),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
+          appBar: !sub
+              ? AppTopBar(
+                  title: 'Almujtama',
+                  showShare: false,
+                  onProfileTap: widget.onProfileTap,
+                  action: IconButton(
+                    onPressed: m.busy ? null : () => m.load(),
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                  ),
+                )
+              : AppBar(
+                  backgroundColor: AppColors.navy,
+                  foregroundColor: Colors.white,
+                  leading: sub
+                      ? IconButton(
+                          onPressed: () => go('posts'),
+                          icon: const Icon(Icons.arrow_back),
+                        )
+                      : null,
+                  title: Text(
+                    thread
+                        ? 'المناقشة'
+                        : m.view == 'queue'
+                        ? 'مراجعة البلاغات'
+                        : m.view == 'reports'
+                        ? 'السلامة وبلاغاتي'
+                        : 'المجتمع',
+                    style: const TextStyle(fontSize: 17),
+                  ),
+                  actions: [
+                    IconButton(
+                      tooltip: 'تحديث',
+                      onPressed: m.busy ? null : () => m.load(),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
           body: SafeArea(
             child: SingleChildScrollView(
               key: ValueKey((m.view, m.offset)),
@@ -352,52 +365,70 @@ class _BoardPageState extends State<BoardPage> {
     final queue = m.view == 'queue';
     return [
       if (m.view == 'posts') ...[
-        Wrap(
-          spacing: 6,
-          children: [
-            FilledButton(
-              onPressed: m.districts.isEmpty
-                  ? null
-                  : () => form('سؤال جديد', 'posts', {
-                      'governorateId': m.gov,
-                      'neighborhoodId': m.district != ''
-                          ? m.district
-                          : m.districts.length == 1
-                          ? m.districts.first['id']
-                          : '',
-                      'topic': m.topic == '' ? 'general' : m.topic,
-                      'title': '',
-                    }, districts: m.districts),
-              child: const Text('اطرح سؤالاً'),
+        _communityHeader(
+          [
+            for (final x in [
+              ...m.districts.where((e) => e['id'] == m.district),
+              ...m.centers.where((e) => e['id'] == m.gov),
+            ])
+              x['name'],
+          ].join(' — '),
+          items.length,
+          [
+            Wrap(
+              spacing: 6,
+              children: [
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.terracotta,
+                  ),
+                  onPressed: m.districts.isEmpty
+                      ? null
+                      : () => form('سؤال جديد', 'posts', {
+                          'governorateId': m.gov,
+                          'neighborhoodId': m.district != ''
+                              ? m.district
+                              : m.districts.length == 1
+                              ? m.districts.first['id']
+                              : '',
+                          'topic': m.topic == '' ? 'general' : m.topic,
+                          'title': '',
+                        }, districts: m.districts),
+                  child: const Text('اطرح سؤالاً'),
+                ),
+                OutlinedButton(
+                  onPressed: () => go('reports'),
+                  child: const Text('السلامة وبلاغاتي'),
+                ),
+                if (m.admin)
+                  OutlinedButton(
+                    onPressed: () => go('queue'),
+                    child: const Text('مراجعة البلاغات'),
+                  ),
+              ],
             ),
-            OutlinedButton(
-              onPressed: () => go('reports'),
-              child: const Text('السلامة وبلاغاتي'),
+            if (m.districts.isEmpty)
+              const Text('لا توجد أحياء نشطة. اختر محافظة أخرى.'),
+            input(
+              'بحث في الأسئلة',
+              m.query,
+              (v) => m.query = v.trim(),
+              submit: (_) => go('posts'),
             ),
-            if (m.admin)
-              OutlinedButton(
-                onPressed: () => go('queue'),
-                child: const Text('مراجعة البلاغات'),
-              ),
-          ],
-        ),
-        if (m.districts.isEmpty)
-          const Text('لا توجد أحياء نشطة. اختر محافظة أخرى.'),
-        input(
-          'بحث في الأسئلة',
-          m.query,
-          (v) => m.query = v.trim(),
-          submit: (_) => go('posts'),
-        ),
-        Wrap(
-          children: [
-            TextButton(onPressed: () => go('posts'), child: const Text('بحث')),
-            TextButton(
-              onPressed: () {
-                m.topic = m.query = m.district = '';
-                go('posts');
-              },
-              child: const Text('مسح المرشحات'),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => go('posts'),
+                  child: const Text('بحث'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    m.topic = m.query = m.district = '';
+                    go('posts');
+                  },
+                  child: const Text('مسح المرشحات'),
+                ),
+              ],
             ),
           ],
         ),
@@ -587,3 +618,72 @@ class _BoardPageState extends State<BoardPage> {
     ]);
   }
 }
+
+Widget _communityHeader(String location, int count, List<Widget> controls) =>
+    Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.orangeSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.location_on_outlined,
+                  color: AppColors.terracotta,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'المجتمع المحلي النشط',
+                      style: AppTextStyles.caption,
+                    ),
+                    Text('مغتربو $location', style: AppTextStyles.h3),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.goldSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle, size: 7, color: AppColors.gold),
+                    SizedBox(width: 4),
+                    Text(
+                      '$count سؤال',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navyDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...controls,
+        ],
+      ),
+    );

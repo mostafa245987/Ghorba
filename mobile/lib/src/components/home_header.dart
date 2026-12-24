@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../styles/global.dart';
 import 'app_top_bar.dart';
 
@@ -45,7 +46,7 @@ class HomeHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Top Brand Row
-                Row(
+                AdaptiveLine(
                   children: [
                     Container(
                       width: 28,
@@ -113,7 +114,7 @@ class HomeHeader extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 // Location Selector Row + Active Badge
-                Row(
+                AdaptiveLine(
                   children: [
                     InkWell(
                       onTap: onLocationTap,
@@ -139,12 +140,14 @@ class HomeHeader extends StatelessWidget {
                               size: 16,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              '$city — $district',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                            Flexible(
+                              child: Text(
+                                '$city — $district',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -253,7 +256,8 @@ class HomeHeader extends StatelessWidget {
                           onChanged: onSearchChanged,
                           decoration: const InputDecoration(
                             filled: false,
-                            hintText: 'بتدور على إيه؟ (دكتور، مطعم، سباك، شقة..)',
+                            hintText:
+                                'بتدور على إيه؟ (دكتور، مطعم، سباك، شقة..)',
                             hintStyle: TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 12.5,

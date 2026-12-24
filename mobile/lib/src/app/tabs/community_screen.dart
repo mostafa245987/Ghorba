@@ -1,4 +1,8 @@
+import '../board_page.dart';
+import '../auth_api.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../components/app_top_bar.dart';
 import '../../components/community_post_card.dart';
 import '../../components/primary_button.dart';
@@ -47,26 +51,32 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('اسأل أهل الحي / سؤال جديد',
-                      style: AppTextStyles.h3),
+                  const Text(
+                    'اسأل أهل الحي / سؤال جديد',
+                    style: AppTextStyles.h3,
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     children: ['سكن وإيجارات', 'صنايعية وفنيين', 'أفضل مطاعم']
                         .map((cat) {
-                      final active = selectedCat == cat;
-                      return ChoiceChip(
-                        label: Text(cat),
-                        selected: active,
-                        showCheckmark: false,
-                        onSelected: (_) => setSheetState(() => selectedCat = cat),
-                        selectedColor: AppColors.navy,
-                        labelStyle: TextStyle(
-                          fontSize: 11.5,
-                          color: active ? Colors.white : AppColors.textPrimary,
-                        ),
-                      );
-                    }).toList(),
+                          final active = selectedCat == cat;
+                          return ChoiceChip(
+                            label: Text(cat),
+                            selected: active,
+                            showCheckmark: false,
+                            onSelected: (_) =>
+                                setSheetState(() => selectedCat = cat),
+                            selectedColor: AppColors.navy,
+                            labelStyle: TextStyle(
+                              fontSize: 11.5,
+                              color: active
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
+                            ),
+                          );
+                        })
+                        .toList(),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -121,6 +131,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthApi.enabled) return BoardPage(onProfileTap: widget.onProfileTap);
     final storage = AppStorageScope.of(context);
     final posts = storage.filteredCommunityPosts.where((post) {
       if (_searchQuery.trim().isEmpty) return true;
@@ -386,16 +397,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      const Icon(Icons.verified_outlined,
-                          size: 14, color: AppColors.goldBright),
+                      const Icon(
+                        Icons.verified_outlined,
+                        size: 14,
+                        color: AppColors.goldBright,
+                      ),
                       const SizedBox(width: 5),
                       const Expanded(
                         child: Text(
                           'شارة الثقة المعتمدة 2024',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 11,
-                          ),
+                          style: TextStyle(color: Colors.white70, fontSize: 11),
                         ),
                       ),
                       FilledButton(

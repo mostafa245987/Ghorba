@@ -1,7 +1,3 @@
-import '../board_page.dart';
-import '../directory_page.dart';
-import '../auth_api.dart';
-
 import 'package:flutter/material.dart';
 
 import '../../styles/global.dart';
@@ -25,49 +21,63 @@ class TabsLayout extends StatefulWidget {
 class _TabsLayoutState extends State<TabsLayout> {
   late int _currentIndex;
   String _exploreCategory = 'all';
+  String? _governorate;
+  int _shortcut = 0;
+  late final Set<int> _visited;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _visited = {widget.initialIndex};
   }
 
   void _switchTab(int index) {
-    setState(() => _currentIndex = index);
+    setState(() {
+      _visited.add(index);
+      _currentIndex = index;
+    });
   }
 
   void _openExploreWithCategory(String categoryId) {
     setState(() {
       _exploreCategory = categoryId;
+      _shortcut++;
+      _visited.add(1);
       _currentIndex = 1;
     });
   }
 
+  Widget _slot(int index, Widget child) =>
+      _visited.contains(index) ? child : const SizedBox.shrink();
+
   @override
   Widget build(BuildContext context) {
-    final pages = AuthApi.enabled
-        ? [
-            for (final (i, tab) in ['home', 'explore', 'map'].indexed)
-              if (i == _currentIndex)
-                DirectoryPage(tab, key: ValueKey(tab))
-              else
-                const SizedBox.shrink(),
-            if (_currentIndex == 3)
-              const BoardPage()
-            else
-              const SizedBox.shrink(),
-            const AccountScreen(),
-          ]
-        : [
-            HomeScreen(
-              onSwitchTab: _switchTab,
-              onOpenExploreCategory: _openExploreWithCategory,
-            ),
-            ExploreScreen(initialCategoryId: _exploreCategory),
-            const MapScreen(),
-            CommunityScreen(onProfileTap: () => _switchTab(4)),
-            const AccountScreen(),
-          ];
+    // Tabs mount lazily so live data loads once per visited tab.
+    final pages = [
+      _slot(
+        0,
+        HomeScreen(
+          onSwitchTab: _switchTab,
+          onLocation: (id) => setState(() => _governorate = id),
+          onOpenExploreCategory: _openExploreWithCategory,
+        ),
+      ),
+      _slot(
+        1,
+        ExploreScreen(
+          key: ValueKey((_governorate, _shortcut)),
+          governorate: _governorate,
+          initialCategoryId: _exploreCategory,
+        ),
+      ),
+      _slot(
+        2,
+        MapScreen(key: ValueKey(_governorate), governorate: _governorate),
+      ),
+      _slot(3, CommunityScreen(onProfileTap: () => _switchTab(4))),
+      _slot(4, const AccountScreen()),
+    ];
 
     return Scaffold(
       body: IndexedStack(index: _currentIndex, children: pages),

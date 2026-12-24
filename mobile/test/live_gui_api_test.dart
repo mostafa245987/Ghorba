@@ -1,0 +1,318 @@
+import 'package:ghorb/src/app/tabs/map_screen.dart';
+import 'package:ghorb/src/app/tabs/account_screen.dart';
+import 'package:ghorb/src/app/tabs/community_screen.dart';
+import 'package:ghorb/src/storage/app_storage.dart';
+import 'package:ghorb/src/core/session.dart' show Json;
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ghorb/src/app/app_layout.dart';
+import 'package:ghorb/src/app/auth_api.dart';
+import 'package:ghorb/src/app/tabs/explore_screen.dart';
+import 'package:ghorb/src/app/tabs/home_screen.dart';
+import 'package:ghorb/src/components/technician_card.dart';
+import 'package:http/http.dart' as http;
+
+import 'session_test.dart' show Store, client, pair;
+
+http.Response ok(Json data) =>
+    http.Response.bytes(utf8.encode(jsonEncode(data)), 200);
+
+void main() {
+  final providerA = {
+    'id': '26',
+    'kind': 'provider',
+    'name': 'فني أ تجريبي',
+    'description': 'وصف أ',
+    'category': 'صنايعية وفنيين',
+    'categoryId': '5',
+    'neighborhood': 'المعادي',
+    'rating': '4.50',
+    'reviews': '7',
+    'fee': '50.50',
+    'availability': 'available',
+    'status': 'approved',
+    'lat': 30.01,
+    'lon': 31.01,
+    'saved': 0,
+    'distance': 120.4,
+  };
+  final providerB = {
+    'id': '27',
+    'kind': 'provider',
+    'name': 'فني ب تجريبي',
+    'description': 'وصف ب',
+    'category': 'صنايعية وفنيين',
+    'categoryId': '5',
+    'neighborhood': 'المعادي',
+    'rating': '3.50',
+    'reviews': '2',
+    'fee': '75.25',
+    'availability': 'offline',
+    'status': 'approved',
+    'lat': 30.02,
+    'lon': 31.02,
+    'saved': 0,
+    'distance': 300,
+  };
+  final place = {
+    'id': '3',
+    'kind': 'place',
+    'name': 'مكان تجريبي',
+    'description': 'وصف مكان',
+    'category': 'مطاعم وكافيهات',
+    'categoryId': '1',
+    'neighborhood': 'المعادي',
+    'rating': '4.0',
+    'reviews': '3',
+    'fee': null,
+    'availability': null,
+    'status': 'verified',
+    'lat': 30.03,
+    'lon': 31.03,
+    'saved': 0,
+    'distance': 200,
+    'hours': 'يومياً',
+  };
+
+  Future<void> pumpLive(
+    WidgetTester tester,
+    Widget child, {
+    void Function(http.Request request)? onWrite,
+  }) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final paths = <String>[];
+    final writes = <http.Request>[];
+    final session = client(Store(), (r) async {
+      paths.add(r.url.path);
+      if (r.method != 'GET') {
+        writes.add(r);
+        if (onWrite != null) onWrite(r);
+        return ok({'saved': true});
+      }
+      final path = r.url.path;
+      if (path == '/api/v1/me') {
+        return ok({
+          'id': '1',
+          'fullName': 'تجربة أحمد',
+          'phone': 'test',
+          'governorate': 'القاهرة',
+          'governorateId': '1',
+          'role': 'user',
+        });
+      }
+      if (path == '/api/v1/directory/centers') {
+        return ok({
+          'items': [
+            {'id': '1', 'name': 'القاهرة', 'lat': 30, 'lon': 31},
+          ],
+        });
+      }
+      if (path == '/api/v1/directory/categories') {
+        return ok({
+          'items': [
+            {'id': '5', 'name': 'صنايعية وفنيين', 'kind': 'provider_service'},
+            {'id': '1', 'name': 'مطاعم وكافيهات', 'kind': 'local_place'},
+          ],
+        });
+      }
+      if (path == '/api/v1/governorates/1/neighborhoods') {
+        return ok({
+          'items': [
+            {'id': '1', 'name': 'المعادي'},
+          ],
+        });
+      }
+      if (path == '/api/v1/directory/items/provider/26') {
+        return ok({
+          ...providerA,
+          'services': [
+            {'id': '1', 'name': 'خدمة أ', 'price': '20.01'},
+          ],
+        });
+      }
+      if (path == '/api/v1/directory/items/provider/27') {
+        return ok({
+          ...providerB,
+          'services': [
+            {'id': '2', 'name': 'خدمة ب', 'price': '75.25'},
+          ],
+        });
+      }
+      if (path == '/api/v1/directory/items/place/3') return ok(place);
+      if (path == '/api/v1/booking/providers/26/reviews' ||
+          path == '/api/v1/booking/providers/27/reviews') {
+        return ok({'items': []});
+      }
+      if (path == '/api/v1/directory') {
+        final q = r.url.queryParameters;
+        if (q['categoryId'] == '5') {
+          return ok({
+            'items': [providerA, providerB],
+            'next': null,
+          });
+        }
+        if (q['categoryId'] == '1') {
+          return ok({
+            'items': [place],
+            'next': null,
+          });
+        }
+        return ok({
+          'items': [providerA, providerB, place],
+          'next': null,
+        });
+      }
+      return ok({'items': []});
+    });
+    await session.restore();
+    await session.login(pair('A'), session.generation);
+    final storage = AppStorage(live: true);
+    addTearDown(storage.dispose);
+    await tester.pumpWidget(
+      AppStorageScope(
+        storage: storage,
+        child: SessionScope(
+          session: session,
+          child: MaterialApp(
+            builder: (ctx, child) => MediaQuery(
+              data: MediaQuery.of(ctx)
+                  .copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: child!,
+              ),
+            ),
+            home: child,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'two distinct provider IDs open their own details and saved uses exact place ID',
+    (tester) async {
+      final writes = <http.Request>[];
+      await pumpLive(
+        tester,
+        const ExploreScreen(initialCategoryId: '5'),
+        onWrite: writes.add,
+      );
+      expect(find.text('فني أ تجريبي'), findsOneWidget);
+      expect(find.text('فني ب تجريبي'), findsOneWidget);
+      expect(find.text('50.50 ج.م'), findsOneWidget);
+      expect(find.text('75.25 ج.م'), findsOneWidget);
+      expect(find.text('عمل منجز'), findsNothing);
+
+      Future<void> openCard(String name) async {
+        final card = find.ancestor(
+          of: find.text(name),
+          matching: find.byType(TechnicianCard),
+        );
+        final button = find.descendant(
+          of: card,
+          matching: find.byType(FilledButton),
+        );
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await openCard('فني أ تجريبي');
+      expect(find.text('وصف أ'), findsOneWidget);
+      expect(find.text('خدمة أ'), findsOneWidget);
+      expect(find.text('20.01 ج.م'), findsWidgets);
+      expect(find.text('خدمة ب'), findsNothing);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      await openCard('فني ب تجريبي');
+      expect(find.text('وصف ب'), findsOneWidget);
+      expect(find.text('خدمة ب'), findsOneWidget);
+      expect(find.text('75.25 ج.م'), findsWidgets);
+      expect(find.text('خدمة أ'), findsNothing);
+      expect(find.text('50.50 ج.م'), findsNothing);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('الكل'));
+      await tester.drag(find.byType(ChoiceChip).first, const Offset(300, 0));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('مطاعم وكافيهات'));
+      await tester.tap(find.text('مطاعم وكافيهات'));
+      await tester.pumpAndSettle();
+      expect(find.text('مكان تجريبي'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byIcon(Icons.bookmark_border_rounded).first,
+      );
+      await tester.tap(find.byIcon(Icons.bookmark_border_rounded).first);
+      await tester.pumpAndSettle();
+      expect(writes.single.url.path, '/api/v1/directory/saved/place/3');
+      expect(jsonDecode(writes.single.body)['saved'], true);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !AuthApi.enabled,
+  );
+
+  testWidgets(
+    'Home header uses live profile and category shortcut sends exact category ID',
+    (tester) async {
+      String? category;
+      await pumpLive(
+        tester,
+        HomeScreen(
+          onSwitchTab: (_) {},
+          onOpenExploreCategory: (id) => category = id,
+        ),
+      );
+      expect(find.textContaining('أهلاً بك يا تجربة'), findsOneWidget);
+      expect(find.text('صنايعية وفنيين'), findsOneWidget);
+      expect(find.text('50.50 ج.م'), findsOneWidget);
+      expect(find.text('(7 تقييم)'), findsOneWidget);
+      await tester.ensureVisible(find.text('صنايعية وفنيين'));
+      await tester.tap(find.text('صنايعية وفنيين'));
+      await tester.pumpAndSettle();
+      expect(category, '5');
+      expect(tester.takeException(), isNull);
+    },
+    skip: !AuthApi.enabled,
+  );
+
+  testWidgets('live map shows actual marker identities without a street map', (
+    tester,
+  ) async {
+    await pumpLive(tester, const MapScreen());
+    expect(find.byKey(const ValueKey('provider-26')), findsOneWidget);
+    expect(find.byKey(const ValueKey('provider-27')), findsOneWidget);
+    expect(find.byKey(const ValueKey('place-3')), findsOneWidget);
+    expect(find.textContaining('بلا خرائط شوارع'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !AuthApi.enabled);
+  testWidgets('community uses selected local feed at compact RTL scale', (
+    tester,
+  ) async {
+    await pumpLive(tester, CommunityScreen(onProfileTap: () {}));
+    expect(find.text('اطرح سؤالاً'), findsOneWidget);
+    expect(find.text('1,240 متواجد'), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, skip: !AuthApi.enabled);
+  testWidgets('live account offers bookings without demo ticket numbers', (
+    tester,
+  ) async {
+    await pumpLive(tester, const AccountScreen());
+    expect(find.text('تجربة أحمد'), findsOneWidget);
+    expect(find.byKey(const Key('bookings')), findsOneWidget);
+    expect(find.textContaining('9284'), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, skip: !AuthApi.enabled);
+}

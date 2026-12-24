@@ -1,5 +1,11 @@
 import 'dart:convert';
 
+import '../components/app_top_bar.dart';
+import 'tabs/account_screen.dart' show accountHeader, AccountTile;
+import 'directory_page.dart' show DirectoryPage, labels;
+import 'living_page.dart';
+import '../data/living.dart';
+
 import 'package:flutter/material.dart';
 
 import '../core/session.dart';
@@ -72,17 +78,17 @@ class _AccountPageState extends State<AccountPage> {
     final m = _model!;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('حسابي'),
-        actions: [
-          IconButton(
-            key: const Key('logout'),
-            tooltip: 'تسجيل الخروج',
-            onPressed: m.repo.session.logout,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
+      appBar: AppTopBar(
+        title: 'حسابي',
+        showShare: false,
+        action: IconButton(
+          key: const Key('logout'),
+          tooltip: 'تسجيل الخروج',
+          onPressed: m.repo.session.logout,
+          icon: const Icon(Icons.logout, color: Colors.white),
+        ),
       ),
+
       body: SafeArea(
         child: ListenableBuilder(
           listenable: m,
@@ -102,73 +108,76 @@ class _AccountPageState extends State<AccountPage> {
                     ),
                   ],
                   if (user != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy,
-                        borderRadius: BorderRadius.circular(AppRadius.xl),
-                      ),
-                      child: DefaultTextStyle(
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const CircleAvatar(
-                              backgroundColor: AppColors.gold,
-                              child: Icon(Icons.person, color: AppColors.navy),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              user['fullName'],
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 20,
-                              ),
-                            ),
-                            Text(
-                              user['phone'],
-                              textDirection: TextDirection.ltr,
-                            ),
-                            if (user['email'] != null) Text(user['email']),
-                            Text(
-                              [
-                                user['governorate'],
-                                user['neighborhood'],
-                              ].whereType<String>().join(' — '),
-                            ),
-                          ],
-                        ),
-                      ),
+                    accountHeader(
+                      user['fullName'],
+                      [
+                        user['governorate'],
+                        user['neighborhood'],
+                      ].whereType<String>().join(' — '),
+                      user['phone'],
                     ),
+                    if (user['email'] != null) Text(user['email']),
+
                     TextButton(
                       key: const Key('editProfile'),
                       onPressed: () => edit(profile: true),
                       child: const Text('تعديل الملف الشخصي'),
                     ),
                     const Divider(),
-                    Card(
-                      child: ListTile(
-                        key: const Key('bookings'),
-                        leading: const Icon(Icons.handyman_outlined),
-                        title: Text(
-                          user['role'] == 'provider'
-                              ? 'أعمالي ومواعيدي'
-                              : user['role'] == 'admin'
-                              ? 'الفواتير والنزاعات'
-                              : 'حجوزاتي وطلبات الصيانة',
-                        ),
-                        subtitle: const Text('الحجوزات، التتبع، الفواتير والضمان'),
-                        trailing: const Icon(Icons.chevron_left),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const BookingPage(),
-                          ),
-                        ),
+                    AccountTile(
+                      key: const Key('bookings'),
+                      icon: Icons.two_wheeler_rounded,
+                      title: user['role'] == 'provider'
+                          ? 'أعمالي ومواعيدي'
+                          : user['role'] == 'admin'
+                          ? 'الفواتير والنزاعات'
+                          : 'حجوزاتي وطلبات الصيانة',
+                      subtitle: 'الحجوزات، التتبع، الفواتير والضمان',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const BookingPage()),
                       ),
                     ),
+                    for (final v in [
+                      'guide',
+                      'saved',
+                      if (user['role'] == 'provider') 'mine',
+                      if (user['role'] == 'admin') 'moderation',
+                    ])
+                      AccountTile(
+                        icon: v == 'guide'
+                            ? Icons.menu_book_rounded
+                            : v == 'saved'
+                            ? Icons.bookmark_outline
+                            : Icons.manage_accounts,
+                        title: labels[v]!,
+                        subtitle: v == 'guide'
+                            ? 'قائمة المهام والنصائح المحلية'
+                            : v == 'saved'
+                            ? 'الأماكن ومقدمو الخدمات'
+                            : 'إدارة مقدمي الخدمات',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => DirectoryPage(v)),
+                        ),
+                      ),
+                    if (user['role'] == 'user')
+                      for (final section in livingNames.entries)
+                        AccountTile(
+                          icon: Icons.home_outlined,
+                          title: section.value,
+                          subtitle: 'السكن والمعيشة',
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => LivingPage(
+                                LivingRepository(m.repo.session),
+                                section.key,
+                              ),
+                            ),
+                          ),
+                        ),
+
                     const Text(
                       'عناويني',
                       style: TextStyle(

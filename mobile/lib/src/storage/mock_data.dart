@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../styles/global.dart';
 
 class ServiceCategory {
@@ -29,8 +30,8 @@ class NearbyPlace {
   final String statusPill;
   final IconData statusIcon;
   final String distanceText;
-  final double rating;
-  final int reviewsCount;
+  final double? rating;
+  final int? reviewsCount;
   final String actionLabel;
   final IconData actionIcon;
   final Color thumbColor;
@@ -62,15 +63,21 @@ class NearbyPlace {
 class ServicePriceItem {
   final String title;
   final String subtitle;
-  final int priceEgp;
+  final int? priceEgp;
   final IconData icon;
+
+  /// Exact server price string when present, so decimal EGP values are kept.
+  final String? priceText;
 
   const ServicePriceItem({
     required this.title,
     required this.subtitle,
     required this.priceEgp,
     required this.icon,
+    this.priceText,
   });
+
+  String get displayPrice => priceText ?? priceEgp?.toString() ?? '—';
 }
 
 class TechnicianReview {
@@ -96,13 +103,13 @@ class TechnicianProfile {
   final String name;
   final String specialty;
   final String badgeDistrict;
-  final double rating;
-  final int jobsCount;
-  final int reviewsCount;
+  final double? rating;
+  final int? jobsCount;
+  final int? reviewsCount;
   final String etaMinutes;
   final String distanceMeters;
-  final int inspectionFee;
-  final int experienceYears;
+  final String? inspectionFee;
+  final int? experienceYears;
   final String phone;
   final String instaPayHandle;
   final String securityCode;
@@ -405,7 +412,7 @@ abstract final class MockData {
     reviewsCount: 128,
     etaMinutes: '١٠ دقائق',
     distanceMeters: '٨٠ متر',
-    inspectionFee: 50,
+    inspectionFee: '50',
     experienceYears: 12,
     phone: '010XXXX0002',
     instaPayHandle: 'demo@example.invalid',
@@ -434,8 +441,7 @@ abstract final class MockData {
       authorName: 'عمر فاروق',
       authorBadge: 'مغترب سوري',
       serviceTitle: 'مقيم في المعادي • خدمة صيانة طارئة',
-      comment:
-          '"وصل في نص ساعة بالظبط، أمين ومحترم جداً والأسعار نفس المتفق عليها على التطبيق تماماً بدون أي مبالغة أو إحراج. أنقذنا من تسريب كبير بالليل"',
+      comment: '"وصل في نص ساعة بالظبط، أمين ومحترم جداً والأسعار نفس المتفق عليها على التطبيق تماماً بدون أي مبالغة أو إحراج. أنقذنا من تسريب كبير بالليل"',
       timeAgo: 'منذ يومين',
       rating: 5.0,
     ),
@@ -474,20 +480,17 @@ abstract final class MockData {
     LocalTipItem(
       number: 1,
       title: 'شارع 9 شريان الحياة',
-      description:
-          'كل الخدمات، الكافيهات، وماكينات الصرافة متوفرة هناك. يفضل التمشية بدل العربية في أوقات الذروة لصعوبة الركنة.',
+      description: 'كل الخدمات، الكافيهات، وماكينات الصرافة متوفرة هناك. يفضل التمشية بدل العربية في أوقات الذروة لصعوبة الركنة.',
     ),
     LocalTipItem(
       number: 2,
       title: 'سوق الخضار الأسبوعي',
-      description:
-          'أفضل وأنضف خضار وفاكهة طازجة بأسعار الجملة هتلاقيه في سوق الجمعة قريب من ميدان الحرية.',
+      description: 'أفضل وأنضف خضار وفاكهة طازجة بأسعار الجملة هتلاقيه في سوق الجمعة قريب من ميدان الحرية.',
     ),
     LocalTipItem(
       number: 3,
       title: 'مترو ثكنات المعادي والمواصلات',
-      description:
-          'لو مشوارك لوسط البلد فالخط الأول للمترو هو المنقذ لتفادي زحمة الكورنيش وطريق الأوتوستراد تماماً.',
+      description: 'لو مشوارك لوسط البلد فالخط الأول للمترو هو المنقذ لتفادي زحمة الكورنيش وطريق الأوتوستراد تماماً.',
     ),
   ];
 
@@ -500,13 +503,11 @@ abstract final class MockData {
       authorBadge: 'مغترب جديد (أسبوع)',
       timeAgo: 'منذ ٣ ساعات',
       questionTitle: 'إيه أحسن وأهدى شوارع للسكن العائلي في دجلة المعادي؟ ومعدل أسعار الشقق؟',
-      body:
-          'السلام عليكم يا أهل الكرم، لسه واصل مصر بعائلتي ومحتاج نصيحتكم الصادقة: الشوارع القريبة من الخدمات وتكون هادية وفيها مساحات خضراء للأولاد، ومتوسط الإيجارات الحقيقي حالياً؟ شكراً جزيلاً.',
+      body: 'السلام عليكم يا أهل الكرم، لسه واصل مصر بعائلتي ومحتاج نصيحتكم الصادقة: الشوارع القريبة من الخدمات وتكون هادية وفيها مساحات خضراء للأولاد، ومتوسط الإيجارات الحقيقي حالياً؟ شكراً جزيلاً.',
       isPinned: true,
       answerAuthor: 'م. طارق عبد الحميد (سكان دجلة منذ ٢٠ سنة)',
       answerAuthorMeta: 'منذ ساعتين',
-      answerBody:
-          'أهلاً بيك ونورت المعادي يا عمر! ركز على الشوارع من ٢٠٦ لـ ٢١٨ متفرعة من شارع النصر، هادية جداً وقريبة من كارفور ونوادي الرياضة. الإيجار المفروش المعقول للعائلات بيتراوح بين ٢٥ إلى ٣٥ ألف جنيه مصري حسب التجهيز والدور.',
+      answerBody: 'أهلاً بيك ونورت المعادي يا عمر! ركز على الشوارع من ٢٠٦ لـ ٢١٨ متفرعة من شارع النصر، هادية جداً وقريبة من كارفور ونوادي الرياضة. الإيجار المفروش المعقول للعائلات بيتراوح بين ٢٥ إلى ٣٥ ألف جنيه مصري حسب التجهيز والدور.',
       helpfulCount: 42,
       repliesCount: 18,
     ),
@@ -516,9 +517,9 @@ abstract final class MockData {
       authorName: 'سارة المرابط',
       authorMeta: 'المعادي القديمة — مقيمة منذ ١ أشهر',
       timeAgo: 'منذ ٥ ساعات',
-      questionTitle: 'محتاج سباك شاطر وأمين لصيانة ماسورة مياه بدون مبالغة في الأسعار؟',
-      body:
-          'عندي تسريب في الحمام والموضوع عاجل، محتاجة صنايعي ملتزم بالموعد وتجربتكم معاه كانت كويسة في المنطقة.',
+      questionTitle:
+          'محتاج سباك شاطر وأمين لصيانة ماسورة مياه بدون مبالغة في الأسعار؟',
+      body: 'عندي تسريب في الحمام والموضوع عاجل، محتاجة صنايعي ملتزم بالموعد وتجربتكم معاه كانت كويسة في المنطقة.',
       helpfulCount: 12,
       repliesCount: 9,
       linkedTechName: 'الأسطى أحمد الشاذلي (سباك)',
@@ -530,9 +531,9 @@ abstract final class MockData {
       authorName: 'زياد باوزير',
       authorMeta: 'طالب وافد بجامعة حلوان',
       timeAgo: 'منذ ٨ ساعات',
-      questionTitle: 'أرخص مكان أشتري منه مستلزمات البيت والخضار الطازة في المعادي؟',
-      body:
-          'المحلات الكبيرة في شارع 9 أسعارها غالية شوية على ميزانية طالب. هل فيه سوق شعبي أو تجمع مزارعين أسبوعي قريب؟',
+      questionTitle:
+          'أرخص مكان أشتري منه مستلزمات البيت والخضار الطازة في المعادي؟',
+      body: 'المحلات الكبيرة في شارع 9 أسعارها غالية شوية على ميزانية طالب. هل فيه سوق شعبي أو تجمع مزارعين أسبوعي قريب؟',
       helpfulCount: 15,
       repliesCount: 7,
       linkedPlaceTitle: 'سوق الخضار الأسبوعي — ميدان الحرية',
