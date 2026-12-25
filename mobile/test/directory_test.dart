@@ -9,6 +9,7 @@ import 'package:ghorb/src/core/session.dart';
 import 'package:ghorb/src/data/directory.dart';
 import 'package:http/http.dart' as http;
 
+import 'map_tiles.dart';
 import 'session_test.dart' show Store, client, pair;
 
 http.Response ok(Json data) =>
@@ -177,7 +178,11 @@ void main() {
               data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
               child: Directionality(
                 textDirection: TextDirection.rtl,
-                child: DirectoryPage(tab, key: ValueKey(tab)),
+                child: DirectoryPage(
+                  tab,
+                  key: ValueKey(tab),
+                  tileFactory: FakeTiles.new,
+                ),
               ),
             ),
           ),
@@ -229,7 +234,11 @@ void main() {
                 data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
                 child: Directionality(
                   textDirection: TextDirection.rtl,
-                  child: DirectoryPage(tab, key: ValueKey(tab)),
+                  child: DirectoryPage(
+                    tab,
+                    key: ValueKey(tab),
+                    tileFactory: FakeTiles.new,
+                  ),
                 ),
               ),
             ),

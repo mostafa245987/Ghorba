@@ -14,6 +14,7 @@ import '../../storage/mock_data.dart';
 import '../../styles/global.dart';
 import '../auth_api.dart';
 import '../directory_page.dart';
+import '../neighborhood_map.dart';
 import '../governorate_detail_screen.dart';
 import '../service_detail_screen.dart';
 import '../tracking_screen.dart';
@@ -21,7 +22,8 @@ import '../tracking_screen.dart';
 /// Interactive Neighborhood Map tab ("الخريطة").
 class MapScreen extends StatefulWidget {
   final String? governorate;
-  const MapScreen({super.key, this.governorate});
+  final MapTileFactory? tileFactory;
+  const MapScreen({super.key, this.governorate, this.tileFactory});
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -155,10 +157,11 @@ class _MapScreenState extends State<MapScreen> {
                         height: 290,
                         child: MarkerMap(
                           items,
-                          double.tryParse(m.lat) ?? liveNumber(m.center['lat']),
-                          double.tryParse(m.lon) ?? liveNumber(m.center['lon']),
-                          double.tryParse(m.radius) ?? 5000,
+                          double.tryParse(m.lat) ?? double.nan,
+                          double.tryParse(m.lon) ?? double.nan,
+                          double.tryParse(m.radius) ?? double.nan,
                           (x) => _openDetail(context, x),
+                          tileFactory: widget.tileFactory,
                         ),
                       ),
                     Container(
@@ -169,7 +172,7 @@ class _MapScreenState extends State<MapScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'خريطة إحداثيات بلا خرائط شوارع • الشمال لأعلى',
+                            'المواقع تقريبية • الشمال لأعلى',
                             style: AppTextStyles.caption,
                           ),
                           const SizedBox(height: 2),

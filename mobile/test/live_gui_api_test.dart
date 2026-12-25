@@ -1,3 +1,4 @@
+import 'package:ghorb/src/app/neighborhood_map.dart';
 import 'package:ghorb/src/app/tabs/map_screen.dart';
 import 'package:ghorb/src/app/tabs/account_screen.dart';
 import 'package:ghorb/src/app/tabs/community_screen.dart';
@@ -15,6 +16,7 @@ import 'package:ghorb/src/app/tabs/home_screen.dart';
 import 'package:ghorb/src/components/technician_card.dart';
 import 'package:http/http.dart' as http;
 
+import 'map_tiles.dart';
 import 'session_test.dart' show Store, client, pair;
 
 http.Response ok(Json data) =>
@@ -294,16 +296,67 @@ void main() {
     skip: !AuthApi.enabled,
   );
 
-  testWidgets('live map shows actual marker identities without a street map', (
+  testWidgets('compact RTL map opens the selected provider from a cluster', (
     tester,
   ) async {
-    await pumpLive(tester, const MapScreen());
-    expect(find.byKey(const ValueKey('provider-26')), findsOneWidget);
-    expect(find.byKey(const ValueKey('provider-27')), findsOneWidget);
+    final reads = <Uri>[];
+    await pumpLive(
+      tester,
+      const MapScreen(tileFactory: FakeTiles.new),
+      onRead: reads.add,
+    );
+    final cluster = find.byKey(const ValueKey('cluster-provider-26'));
     expect(find.byKey(const ValueKey('place-3')), findsOneWidget);
-    expect(find.textContaining('بلا خرائط شوارع'), findsOneWidget);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+    await tester.ensureVisible(cluster);
+    await tester.pumpAndSettle();
+    await tester.tap(cluster);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('provider-26')), findsOneWidget);
+    final selected = find.byKey(const ValueKey('provider-27'));
+    await tester.ensureVisible(selected);
+    await tester.pumpAndSettle();
+    await tester.tap(selected);
+    await tester.pumpAndSettle();
+    expect(
+      reads.map((uri) => uri.path),
+      contains('/api/v1/directory/items/provider/27'),
+    );
+    expect(find.text('وصف ب'), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, skip: !AuthApi.enabled);
+  testWidgets('map uses the selected governorate and reloads from its filter', (
+    tester,
+  ) async {
+    final reads = <Uri>[];
+    await pumpLive(
+      tester,
+      const MapScreen(governorate: '901', tileFactory: FakeTiles.new),
+      onRead: reads.add,
+    );
+    final panel = find.byType(MarkerMap);
+    expect(tester.widget<MarkerMap>(panel).lat, 24);
+    expect(tester.widget<MarkerMap>(panel).lon, 33);
+    expect(reads.last.queryParameters['governorateId'], '901');
+    await tester.tap(find.text('البحث والتصفية'));
+    await tester.pumpAndSettle();
+    final dropdown = find.descendant(
+      of: find.byKey(const ValueKey(('المحافظة', '901'))),
+      matching: find.byType(DropdownButton<String>),
+    );
+    tester.widget<DropdownButton<String>>(dropdown).onChanged!('1');
+    await tester.pumpAndSettle();
+    final query = reads.last.queryParameters;
+    expect(query['governorateId'], '1');
+    expect(query['lat'], '30');
+    expect(query['lon'], '31');
+    expect(query['radius'], '5000');
+    expect(tester.widget<MarkerMap>(panel).lat, 30);
+    expect(tester.widget<MarkerMap>(panel).lon, 31);
+    expect(find.byKey(const ValueKey('cluster-provider-26')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !AuthApi.enabled);
+
   testWidgets('community uses selected local feed at compact RTL scale', (
     tester,
   ) async {

@@ -2,8 +2,6 @@ import 'board_page.dart' show reportButton;
 import '../data/living.dart';
 import 'living_page.dart';
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../core/session.dart';
@@ -11,6 +9,7 @@ import '../data/directory.dart';
 import '../styles/global.dart';
 import 'app_layout.dart';
 import 'booking_request_screen.dart';
+import 'neighborhood_map.dart';
 
 const labels = {
   'home': 'دليلك في المحافظة',
@@ -126,7 +125,8 @@ Widget input(
 
 class DirectoryPage extends StatefulWidget {
   final String tab;
-  const DirectoryPage(this.tab, {super.key});
+  final MapTileFactory? tileFactory;
+  const DirectoryPage(this.tab, {super.key, this.tileFactory});
   @override
   State<DirectoryPage> createState() => _DirectoryPageState();
 }
@@ -369,14 +369,15 @@ class _DirectoryPageState extends State<DirectoryPage> {
       ] else ...[
         if (m.map || m.view == 'explore') ...[...directoryControls(m, reload)],
         if (m.map) ...[
-          const Text('خريطة إحداثيات بلا خرائط شوارع • الشمال لأعلى'),
+          const Text('المواقع تقريبية • الشمال لأعلى'),
           Text('المركز ${m.lat} ، ${m.lon} • ${m.radius} م'),
           MarkerMap(
             items,
-            double.parse(m.lat),
-            double.parse(m.lon),
-            double.parse(m.radius),
+            double.tryParse(m.lat) ?? double.nan,
+            double.tryParse(m.lon) ?? double.nan,
+            double.tryParse(m.radius) ?? double.nan,
             m.detail,
+            tileFactory: widget.tileFactory,
           ),
         ],
         if (items.isEmpty)
@@ -493,87 +494,6 @@ class _DirectoryPageState extends State<DirectoryPage> {
       });
     }
   }
-}
-
-class MarkerMap extends StatelessWidget {
-  final List<Json> items;
-  final double lat, lon, radius;
-  final ValueChanged<Json> onTap;
-  const MarkerMap(
-    this.items,
-    this.lat,
-    this.lon,
-    this.radius,
-    this.onTap, {
-    super.key,
-  });
-  @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 1,
-    child: ColoredBox(
-      color: AppColors.surfaceMuted,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final half = c.maxWidth / 2;
-          final scale = (half - 24) * 111195 / radius;
-          return InteractiveViewer(
-            maxScale: 8,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                const Positioned.fill(child: CustomPaint(painter: _Grid())),
-                const Icon(Icons.add, color: AppColors.navy),
-                for (final x in items)
-                  Positioned(
-                    left:
-                        half -
-                        24 +
-                        (x['lon'] - lon) *
-                            math.cos(lat * math.pi / 180) *
-                            scale,
-                    top: half - 24 - (x['lat'] - lat) * scale,
-                    child: IconButton(
-                      key: ValueKey("${x['kind']}-${x['id']}"),
-                      tooltip: x['name'],
-                      onPressed: () => onTap(x),
-                      icon: Icon(
-                        x['kind'] == 'place'
-                            ? Icons.location_on
-                            : Icons.handyman,
-                        color: AppColors.terracotta,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    ),
-  );
-}
-
-class _Grid extends CustomPainter {
-  const _Grid();
-  @override
-  void paint(Canvas canvas, Size s) {
-    final p = Paint()
-      ..color = AppColors.border
-      ..style = PaintingStyle.stroke;
-    for (int i = 1; i < 8; i++) {
-      final v = s.width * i / 8;
-      canvas.drawLine(Offset(v, 0), Offset(v, s.height), p);
-      canvas.drawLine(Offset(0, v), Offset(s.width, v), p);
-    }
-    canvas.drawCircle(
-      s.center(Offset.zero),
-      s.width / 2 - 24,
-      p..color = AppColors.gold,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Grid oldDelegate) => false;
 }
 
 class ListingEditor extends StatefulWidget {
